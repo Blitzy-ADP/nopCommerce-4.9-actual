@@ -217,7 +217,8 @@ public partial class SqLiteNopDataProvider : BaseDataProvider, INopDataProvider
         {
             var tableName = DataContext.GetTable<TEntity>().TableName;
 
-            var result = DataContext.Query<int?>($"select seq from sqlite_sequence where name = \"{tableName}\"")
+            // .NET 10: the SQLite engine in Microsoft.Data.Sqlite 10 rejects double-quoted string literals.
+            var result = DataContext.Query<int?>($"select seq from sqlite_sequence where name = '{tableName}'")
                 .FirstOrDefault();
 
             return Task.FromResult<int?>(result ?? 1);
@@ -307,7 +308,8 @@ public partial class SqLiteNopDataProvider : BaseDataProvider, INopDataProvider
         {
             var tableName = DataContext.GetTable<TEntity>().TableName;
 
-            DataContext.Execute($"update sqlite_sequence set seq = {ident} where name = \"{tableName}\"");
+            // .NET 10: the SQLite engine in Microsoft.Data.Sqlite 10 rejects double-quoted string literals.
+            DataContext.Execute($"update sqlite_sequence set seq = {ident} where name = '{tableName}'");
         }
 
         return Task.CompletedTask;

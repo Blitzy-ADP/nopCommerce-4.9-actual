@@ -301,4 +301,16 @@ public class EntityRepositoryTests : BaseNopTest
         gdprConsent1.Id.Should().NotBe(1);
         gdprConsent2.Id.Should().Be(1);
     }
+
+    [Test]
+    public async Task CanOrderByDescendingAwait()
+    {
+        var ordered = new List<int> { 2, 3, 1 }.OrderByDescendingAwait(async x => await Task.FromResult(x));
+        var result = new List<int>();
+
+        await foreach (var item in ordered)
+            result.Add(item);
+
+        result.Should().Equal(3, 2, 1);
+    }
 }
