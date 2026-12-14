@@ -305,10 +305,10 @@ public class EntityRepositoryTests : BaseNopTest
     [Test]
     public async Task CanOrderByDescendingAwait()
     {
-        var ordered = new List<int> { 2, 3, 1 }.OrderByDescendingAwait(async x => await Task.FromResult(x));
+        var source = new List<int> { 2, 3, 1 };
         var result = new List<int>();
 
-        await foreach (var item in ordered)
+        await foreach (var item in source.OrderByDescendingAwait(x => ValueTask.FromResult(x)))
             result.Add(item);
 
         result.Should().Equal(3, 2, 1);
