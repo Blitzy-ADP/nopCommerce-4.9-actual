@@ -2,14 +2,14 @@
 
 ## At a Glance
 
-1. **The migration is not complete.** After a cache reset, address and checkout pages can fail; precompiled plugins that use the sorting helper also fail (see Forced code changes and Plugin-binary compatibility).
-2. **Other compatibility decisions remain.** SQL Server certificate pins and Windows Entra sign-in, third-party JSON input, failed-request logging, startup diagnostics and settings saves, Facebook sign-in, sorting behaviour and a test that still needs SQLite all have open halts (see Open Items).
+1. **The migration is not complete.** After a cache reset or expiry, address and checkout pages can fail; precompiled plugins that use the sorting helper also fail (see Forced code changes and Plugin-binary compatibility).
+2. **Other compatibility decisions remain.** SQL Server certificate pins and Windows Entra sign-in, third-party JSON input, failed-request logging, startup diagnostics and settings saves, Facebook sign-in, sorting behaviour and a test that still needs SQLite all have open halts (see Open Items), as does the increase in storefront and checkout server time (see Performance).
 3. **Five criteria are not met.** New warnings, the retained Npgsql version, a missing plugin dependency, the store name absent from the home-page title and missing container build provenance account for the shortfall (see Open Items).
 4. **The tests match; the database comparison does not fully match.** Measured column shapes, plugin sets, pages and selected catalog results agree, but random product-review counts differ (see Test equivalence and Database providers).
 5. **The platform moved as specified.** The SDK, projects, both container bases, build helper and aligned package versions moved (see Platform and SDK and Packages).
 6. **Only forced fixes were applied.** They address query translation, async sorting binding and SQLite test failures (see Forced code changes).
 7. **Runtime checks reached the installed store.** All 27 plugins installed and loaded; runtime view rendering was demonstrated with Swiper, and the container loaded ICU and displayed US-dollar prices (see Startup and Container).
-8. **The report records 82 issues that predate the migration; none was fixed.** Recovery links can appear in routine logs; to avoid exposing credentials and customer data in verbose logs, never enable Debug or Trace logging in production (see Open Items).
+8. **The report records 93 issues that predate the migration; none was fixed.** Recovery links can appear in routine logs; to avoid exposing credentials and customer data in verbose logs, never enable Debug or Trace logging in production (see Open Items).
 
 Scope covered: platform and forced changes, the characterisation test, and build, publish, startup, provider, container and plugin compatibility checks.
 
@@ -61,7 +61,7 @@ The newer SQL Server driver enforces configured certificate pins on managed conn
 | The framework now ships async LINQ, and System.Linq.Async's sorting methods no longer bind at runtime | 14 tests fail across country and state lists, address forms and checkout | Three calls use framework sorting |
 | Microsoft.Data.Sqlite 10 ships a stricter SQLite engine | 2 tests fail in the test-only data provider | Two test queries use accepted string literals to look up sequence records |
 
-After a cache reset, state lists, address forms and checkout can fail on the target even in an English-only store. Both English-only hosts passed after restart; an earlier restart check with a second store language failed only on the target. Synchronous database calls in the test suite miss the failure, and no .NET 10 update contains the upstream fix [E25].
+After a cache reset or routine expiry, state lists, address forms and checkout can fail on the target even in an English-only store. Both English-only hosts passed after restart; an earlier restart check with a second store language failed only on the target. Synchronous database calls in the test suite miss the failure, and no .NET 10 update contains the upstream fix [E25].
 
 The new characterisation test passes on the baseline, fails before the wrapper fix and passes in the final runs [E11]. It verifies sort order with a valid key, not preservation of the helper's error handling, cancellation or allocation behaviour [E12].
 
@@ -95,17 +95,23 @@ Failed outbound HTTP requests now add routine log entries, and the top-level sta
 
 The Alpine image built and the checked native libraries resolved. After installation and restart, the store ran on 10.0.16, loaded ICU and displayed US-dollar prices. The container also failed the title check described in Startup [E19].
 
+### Performance
+
+Storefront pages and checkout steps need about 15–31% more server processing. The mixed workload completes 20–28% fewer requests. Tested JSON, admin and database work showed no regression; disabling the runtime optimisation or removing repeated processing in code is outside the plan [E32].
+
 ## Open Items
 
 | Gap | Resolution or next step |
 | --- | --- |
 | Halt: cold-cache directory sorting [E25] | Authorise the two-service fix, wait for a .NET 10 servicing release with the upstream fix and re-verify, or keep stores on the baseline [E30]. |
 | Halt: precompiled plugin binary compatibility [E16] | Accept recompilation of affected third-party plugins, authorise a compatibility change outside this plan, or keep those deployments on the baseline [E30]. |
+| Halt: storefront capacity and response times [E32] | Authorise a runtime switch or code change, wait for a servicing fix and re-verify, accept the extra server cost, or stay on the baseline [E30]. |
 | Sorting halt: missing keys no longer fail immediately [E12] | Seek approval to restore immediate rejection. |
 | Sorting halt: prior cancellation can be ignored [E12] | Seek approval to honour cancellation before sorting. |
 | Sorting halt: higher allocations [E12] | Seek approval to reduce and remeasure allocations. |
 | Halt: SQL Server certificate pin enforcement [E26] | Verify configured database and cache pins match the server certificate and are readable. Correct stale pins without weakening validation; verify Windows deployments using managed connections separately. |
 | Halt: Windows interactive Entra broker [E26] | Choose the authentication mode and verify sign-in on a representative Windows host under the deployed account and policies. |
+| Unverified: SQL Server Entra database/cache sign-in (managed identity, default, service principal, password, integrated) after identity updates [E26] | Verify configured modes on representative Azure deployments pre-rollout. |
 | Halt: Newtonsoft JSON input at the error limit [E27] | Accept the security fix, authorise a compatibility change outside this plan, or keep affected deployments on the baseline [E30]. |
 | Halt: outbound failure logging changed [E27] | Accept the new logs, authorise a filter that also removes request-start and request-end records, or keep affected deployments on the baseline [E30]. |
 | Halt: characterisation test needs SQLite [E11] | Decide whether to authorise a database-independent fixture. |
@@ -124,7 +130,6 @@ The Alpine image built and the checked native libraries resolved. After installa
 | Unverified: database upgrades from older versions [E17] | Test migration of a database from 4.80. |
 | Unverified: indexes, constraints and defaults [E17] | Compare full schema definitions on all three providers. |
 | Unverified: query results beyond the exercised requests [E17] | Compare representative additional queries on all three providers. |
-| Unverified: country and state lists after cache expiry [E25] | Check both runtimes after the default expiry elapses. |
 | Unverified: four plugin integrations — Avalara, Azure Blob, Brevo and Google Authenticator [E18] | Exercise each integration with a sandbox account. |
 | Halt: Facebook sign-in endpoint contract changed [E27] | Decide whether to proceed, authorise compatibility work, or defer affected rollout. Verify sign-in, token exchange and profile retrieval with a sandbox app before rollout. |
 | Known API endpoints in third-party plugins using store cookies now return 401 or 403 rather than redirecting [E31] | Test how clients of affected plugins handle rejected requests before rollout. Bundled routes are unaffected. |
@@ -142,7 +147,8 @@ The Alpine image built and the checked native libraries resolved. After installa
 | Verbose logs can expose credentials and customer data [E29] | Never enable Debug or Trace logging in production. |
 | Failed-login activity can retain the attempted email address [E29] | Review access and retention in a separate privacy task. |
 | 11 pre-existing input-handling vulnerabilities, including vendor-plantable stored script injection and full card data on the admin order page [E29] | Track in a separate security task; restrict vendor and admin access meanwhile. |
-| 6 container, 8 package, 8 build and test, 6 database, 5 Compose and installer, 7 helper, 1 admin and 3 documentation items predate this migration [E21] | Record only for this migration; track separate hardening, dependency, reliability and documentation work. |
+| 6 container, 8 package, 8 build and test, 6 database, 5 Compose and installer, 7 helper, 6 admin, 6 storefront and 3 documentation items predate this migration [E21] | Record only for this migration; track separate hardening, dependency, reliability and documentation work. |
+| Pre-existing load defects: lost cart quantities, duplicate lines; abandoned exports keep running; geo database opens per lookup; mislabelled XML encoding; memory-heavy exports; uncapped home-page product list [E21] | Track reliability and performance fixes. |
 | 23 pre-existing integration, mail, cache, scheduling and plugin defects [E29] | Track separately from the platform upgrade. |
 | Amendments and reverted changes: none [E24] | None needed. |
 | Product description still names .NET 9 [E22] | Update separately. |
@@ -154,7 +160,7 @@ Raw evidence (logs, TRX files, publish and install directories, response bodies,
 
 ### E1 Coverage matrix and verdicts
 
-Claim: all 24 coverage items carry a verdict with evidence; 2 of the 7 success criteria are met as the prompt words them. Source: R7 and the entries cited per row; separately labelled remediation measurements supply the SC4 dependency check and the halts in E25–E27.
+Claim: all 24 coverage items carry a verdict with evidence; 2 of the 7 success criteria are met as the prompt words them. Source: R7 and the entries cited per row; separately labelled remediation measurements supply the SC4 dependency check and the halts in E25–E27 and E32.
 
 | Item | Verdict | Evidence |
 | --- | --- | --- |
@@ -171,12 +177,12 @@ Claim: all 24 coverage items carry a verdict with evidence; 2 of the 7 success c
 | B4 Razor runtime compilation | Met | E18 |
 | B5 Plugin output layout, pruning, discovery and loading | Not met for dependency completeness; layout, pruning and bundled-plugin loading verified. | E15, E18 |
 | B6 Docker image behaviour | Unverified in full: entrypoint, port settings and checked libraries verified; SC6 not met. | E19 |
-| K1 Observable behaviour unchanged | Not met: cold-cache page failures; sorting errors, cancellation and allocations; SQL pins and Windows Entra sign-in; JSON error limit; outbound failure logging; typed-setting error and logging output and Facebook OAuth endpoints (E27 halts). Other results: SC1 and B2. | E12, E13, E17, E25, E26, E27 |
+| K1 Observable behaviour unchanged | Not met: cold-cache page failures; sorting errors, cancellation and allocations; SQL pins and Windows Entra sign-in; JSON error limit; outbound failure logging; typed-setting error and log output; Facebook OAuth endpoints; storefront CPU and latency halt. Other results: SC1 and B2. | E12, E13, E17, E25, E26, E27, E32 |
 | K2 No public signature, namespace or view-model change | Not met at binary level: one return type's defining assembly changed; C# declarations unchanged | E16 |
 | K3 No new endpoints, functions or contracts | Met | E24 |
 | K4 No new dependency, re-versioning only, one shared 10.0.x patch | Met | E7 |
 | K5 Minimum forced source changes; no refactoring, formatting-only edits or new language features | Met | E6, E24 |
-| K6 Upgrade scripts, migrations, localization and data files untouched; identity and plugin metadata unchanged | Met | E24 |
+| K6 Upgrade scripts, migrations, localization and data files untouched; identity and plugin metadata unchanged | Not met for affected configurations: settings meaning changes for certificate pins and Windows Entra sign-in (E26); upgrade scripts, migrations, localization, data files, application identity and plugin metadata are unchanged. | E24, E26 |
 | A1 All 27 plugins and the helper declare net9.0 explicitly | True | E4 |
 | A2 No project uses an API removed in .NET 10 | True as posed; binding, binary and package behaviour changes still reach the code. | E10, E16, E25, E26, E27 |
 | A3 Npgsql 10.x available and compatible; other third-party packages unchanged | Partly false: Npgsql 10.x is listed but untested. Two third-party packages changed (Azure.Identity, Microsoft.Data.SqlClient), plus one legacy System package (System.Linq.Async). | E7, E8 |
@@ -226,6 +232,7 @@ Claim: these departures from the plan's run procedure and these plan-level confl
 | Npgsql versus SC3b | Npgsql 9.0.3 kept under the third-party rule; SC3b reported literally as not met. | AAP §0.6.1; `src/Libraries/Nop.Data/Nop.Data.csproj:20`; E8 (kept pin) and E22 (SC3b audit). |
 | Plugin project references | The prompt says all 27 plugins reference the web project; the repository has 13 referencing it, 13 the web framework and 1 the services library; the repository governs and no reference changed. | AAP §0.2.1 (reference split); `src/Plugins/Nop.Plugin.ExchangeRate.EcbExchange/Nop.Plugin.ExchangeRate.EcbExchange.csproj:36` (services reference); E24 (no reference changes). |
 | Scope rule versus AAP | Where the AAP fixes exact bytes of the sorting-helper line, the AAP governs over the scope rule's error-handling preservation; the resulting difference is recorded as a halt. | AAP §§0.5.1 and 0.10.1 (forced line and allow-list); E12 (observed error-handling change). |
+| Rule 1 performance preservation versus AAP | Rule 1 requires preserved performance. The closed allow-list excludes the runtime switch and code remedy, so the AAP governs: record the regression as a halt and apply neither remedy. | Rule 1 MUST 1 and 7; AAP §§0.10.1–0.10.2; E32. |
 | Rule 2 and the prompt's per-item listings | The body names packages, gives counts and states each finding once. Per-item paths, lines and outputs belong in the tagged appendix. This satisfies both Rule 2 and the prompt's listing requirement. | AAP §0.9.2 (Conflict); E7 (package changes), E22 (leftover references) and E24 (change ledger). |
 
 ### E4 Platform edits
@@ -871,7 +878,7 @@ Claim: these APIs are obsolete in .NET 10 but still work, and were left unchange
 
 ### E21 Pre-existing defects and smells (recorded, not fixed)
 
-Claim: these defects predate the migration and are recorded under the scope rule instead of being fixed. Source: locations listed; observations from this run and from the per-file work of the migration.
+Claim: these defects predate the migration and are recorded under the scope rule instead of being fixed. Source: locations listed; observations from this run, per-file migration work, and paired acceptance QA load and concurrency runs. Remediation run spot checks used fresh SQL Server installs with sample data on baseline 9.0.23 and target 10.0.16 (`X/w/P3/spot.py`, `X/w/P3/spot.json`, `X/w/P3/log-rows.txt`).
 
 | Area | Item | Location |
 | --- | --- | --- |
@@ -894,7 +901,7 @@ Claim: these defects predate the migration and are recorded under the scope rule
 | Build and test (3 of 8) | Pruning visits plugin roots and, only when locale folders are not preserved, their immediate subfolders. Host-named DLLs can remain under `runtimes/` (excluded from publish). | `src/Build/src/ClearPluginAssemblies/Program.cs:9-19` |
 | Build and test (4 of 8) | Pruning deletes matching DLLs and PDBs plus fixed filenames, including `Nop.Web.exe` and `Nop.Web.exe.config`. Plugins referencing the web project can retain the extensionless Linux apphost and JSON files. | `src/Build/src/ClearPluginAssemblies/Program.cs:5,23-38`; remediation run, `X/w/G8a/helper-source.log` |
 | Build and test (5 of 8) | Deprecated `PackageLicenseUrl` metadata in 33 `.csproj` files and the helper `.proj` (34 files total). | `src/Build/ClearPluginAssemblies.proj:8`; remediation run, `git grep -l '<PackageLicenseUrl' -- '*.csproj' '*.proj'` (`X/w/G8a/license-count.txt`) |
-| Build and test (6 of 8) | Trailing whitespace and whitespace-only lines in the helper build file; a tab and trailing spaces in the CheckMoneyOrder template | `src/Build/ClearPluginAssemblies.proj:8-10,14,17,20,22-23`; `src/Plugins/Nop.Plugin.Payments.CheckMoneyOrder/Notes.txt:10,13-14,20,31` |
+| Build and test (6 of 8) | Trailing whitespace and whitespace-only lines in the helper build file; a leading tab on line 13 and trailing spaces in all 24 plugin-authoring templates. | `src/Build/ClearPluginAssemblies.proj:8-10,14,17,20,22-23`; `src/Plugins/*/Notes.txt:10,13-14,20,31`, except `src/Plugins/Nop.Plugin.Payments.Manual/Notes.txt:10,13-14,19,30` (BASE and HEAD). |
 | Build and test (7 of 8) | Formatter findings on query-expression indentation in the country and state services | `src/Libraries/Nop.Services/Directory/CountryService.cs`, `StateProvinceService.cs` |
 | Build and test (8 of 8) | `Distributed_CanCancelAsync` failed in 2 of 25 `BASE` runs and 0 of 25 target runs in earlier paired verification. The heartbeat can read `Running` before cancellation, then overwrite `Canceled` and lose the cancellation. | `src/Libraries/Nop.Core/Caching/DistributedCacheLocker.cs:83-106,125-134`; `src/Tests/Nop.Tests/Nop.Core.Tests/Caching/LockerTests.cs:149-159`; remediation run: 0 failures in 25 isolated fixture runs per snapshot (`X/w/G8a/locker-summary.txt`) |
 | Database (1 of 6) | In both MySQL installs, bounded `varchar` columns used `utf8mb3`. Saving an emoji in a product name or searching for one returned HTTP 500. | `src/Libraries/Nop.Data/Mapping/Builders/Catalog/ProductBuilder.cs:17-27`; `src/Libraries/Nop.Data/DataProviders/MySqlDataProvider.cs:81-95`; paired provider checks |
@@ -915,10 +922,23 @@ Claim: these defects predate the migration and are recorded under the scope rule
 | Helper (5 of 7) | A non-boolean `SaveLocalesFolders` value silently means false, allowing traversal into locale folders. | `src/Build/src/ClearPluginAssemblies/Program.cs:16-17,77-79`; paired helper checks |
 | Helper (6 of 7) | No guard prevents `PluginPath` from containing the host output; pruning can delete the host's assemblies and symbols. | `src/Build/src/ClearPluginAssemblies/Program.cs:9-30,89-98`; paired helper checks |
 | Helper (7 of 7) | `NopClear` interpolates build-path values into a shell command. Double quotes do not block all shell interpretation (CWE-78). This assumes trusted build paths and is not reachable through ordinary web requests. | `src/Build/ClearPluginAssemblies.proj:16-21` |
-| Admin (1 of 1) | `POST /Admin/Log/LogList` with `length=0` returned HTTP 500 on both snapshots. During model validation, `BaseSearchModel.Page` divided by zero. | `src/Presentation/Nop.Web/Areas/Admin/Controllers/LogController.cs:62-67`; `src/Presentation/Nop.Web.Framework/Models/BaseSearchModel.cs:26,51`; paired admin checks |
+| Admin (1 of 6) | Both snapshots returned HTTP 500 for `length=0` on `POST /Admin/Log/LogList` and `POST /Admin/Product/ProductList`: model validation divided by zero in `BaseSearchModel.Page`. | `src/Presentation/Nop.Web/Areas/Admin/Controllers/LogController.cs:62-67`, `src/Presentation/Nop.Web/Areas/Admin/Controllers/ProductController.cs:974-979`; `src/Presentation/Nop.Web.Framework/Models/BaseSearchModel.cs:26,51`; paired admin checks and remediation run |
+| Admin (2 of 6) | In the remediation run, the product grid returned HTTP 500 for `start=-15` on both hosts: SQL Server rejected the negative OFFSET. | `src/Presentation/Nop.Web.Framework/Models/BaseSearchModel.cs:26,46`; `src/Presentation/Nop.Web/Areas/Admin/Factories/ProductModelFactory.cs:780-789`; `src/Libraries/Nop.Data/Extensions/AsyncIQueryableExtensions.cs:666` |
+| Admin (3 of 6) | The product grid does not cap `length` server-side. With `length=100000`, both hosts returned HTTP 200 with all 47 sample products in one page in the remediation run. | `src/Presentation/Nop.Web.Framework/Models/BaseSearchModel.cs:31`; `src/Presentation/Nop.Web/Areas/Admin/Factories/ProductModelFactory.cs:780-789` |
+| Admin (4 of 6) | XML declares `encoding="utf-16"` but sends UTF-8, which strict parsers can reject. Remediation run: product export returned HTTP 200, `application/xml`, 111,250 bytes, no BOM on either host. | `src/Libraries/Nop.Services/ExportImport/ExportManager.cs:1009-1010,1143-1144,1241-1242,1793-1794,2158-2159` writes through `StringWriter`; admin controllers encode with `Encoding.UTF8.GetBytes`: `ProductController.cs:2777,2809`, `OrderController.cs:315,342`, `CustomerController.cs:1544,1571`, `CategoryController.cs:397`, `ManufacturerController.cs:385`. |
+| Admin (5 of 6) | Abandoned exports and large grids keep running. Acceptance QA: 20 aborted XML exports used 7–12 s CPU per burst; zero SQL attention events. After timeouts, the backlog lasted minutes; the SqlClient pool reached 100 connections, then fell to 2–6. | `src/Presentation/Nop.Web/Areas/Admin/Controllers/ProductController.cs:974-979,2736-2777` does not pass cancellation to the grid or export. |
+| Admin (6 of 6) | Acceptance QA: exporting 4,700 products allocated about 2.1 GB for a 7.5 MB XML file and about 4.7 GB for XLSX on both hosts. | `src/Libraries/Nop.Services/ExportImport/ExportManager.cs:1241-1244,1572,594-602`; the exports build the document or workbook in memory. |
+| Storefront (1 of 6) | A read-modify-write race loses quantities and creates duplicate lines despite 20 successful parallel adds for one guest. Lines/quantity (baseline; target): acceptance QA 11/14, 16/18; 3/5, 15/16. Remediation run: 2/7; 1/4. | `src/Libraries/Nop.Services/Orders/ShoppingCartService.cs:1580-1704`: find at 1620, update at 1646 or insert at 1704. |
+| Storefront (2 of 6) | On both hosts, `pagenumber=2147483647` on the notebooks category and storefront search produced HTTP 500 in the remediation run: integer overflow yielded a negative SQL OFFSET. | `src/Libraries/Nop.Core/PagedList.cs:30`; `src/Libraries/Nop.Data/Extensions/AsyncIQueryableExtensions.cs:666`; `src/Presentation/Nop.Web/Factories/CatalogModelFactory.cs:799,945,1166,1473` |
+| Storefront (3 of 6) | The home page renders every eligible `ShowOnHomepage` product without a cap. Acceptance QA: with 400 such products, home-page requests took over 60 s on both hosts. | `src/Libraries/Nop.Services/Catalog/ProductService.cs:531-543`; `src/Presentation/Nop.Web/Components/HomepageProductsViewComponent.cs:30-36` |
+| Storefront (4 of 6) | Acceptance QA: on both hosts, overview cards kept old picture `alt` and `title` text after a rename. The fallback text is cached from the product name and not invalidated on product update. | `src/Presentation/Nop.Web/Factories/ProductModelFactory.cs:695,700-726`; `src/Presentation/Nop.Web/Infrastructure/Cache/ModelCacheEventConsumer.cs:303-311` |
+| Storefront (5 of 6) | Each lookup opens an undisposed `DatabaseReader`; memory-mapped views keep the finalizer busy. Acceptance QA: about 12 lookups per request, each costing 1.2 ms CPU and two first-chance exceptions on both hosts. | `src/Libraries/Nop.Services/Directory/GeoLookupService.cs:44-60` |
+| Storefront (6 of 6) | SQL Server distributed cache reads individual keys. Acceptance QA: a storefront search page showing 18 products issued 661 SQL statements cold and 500 warm on both hosts. | `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:111-117,161-185,213-218`; `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ServiceCollectionExtensions.cs:214-221` |
 | Documentation (1 of 3) | All 24 plugin templates say to replace the entire project file but omit `ProjectReference`. The template alone cannot compile code that uses host types; retain or restore the appropriate host-layer reference. | `src/Plugins/*/Notes.txt:6` (BASE and HEAD); compare `src/Plugins/Nop.Plugin.Payments.Manual/Nop.Plugin.Payments.Manual.csproj:48` (reference to `Nop.Web`) and `src/Plugins/Nop.Plugin.Payments.Manual/ManualPaymentProcessor.cs:12`. |
 | Documentation (2 of 3) | `OrderByDescendingAwait` describes its source parameter as an async-enumerable sequence, but the receiver is `IEnumerable<TSource>`. | `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs:189,196` (BASE and HEAD). |
 | Documentation (3 of 3) | `GetTableIdentAsync` documents a `null` result when no sequence value is obtained, but returns `1`. | `src/Tests/Nop.Tests/SqLiteNopDataProvider.cs:213,224` (HEAD); lines 213,223 on BASE. |
+
+The storefront cart update (`POST /cart`) shares the multi-submit form defect recorded in E29: HTTP 404 with identity encoding.
 
 The paired audit found these vulnerable versions only on BASE: `Microsoft.IdentityModel.JsonWebTokens` 6.8.0, `SQLitePCLRaw.lib.e_sqlite3` 2.1.10, `System.Drawing.Common` 5.0.0, `System.Formats.Asn1` 5.0.0, `System.IdentityModel.Tokens.Jwt` 6.8.0, `System.Net.Http` 4.1.0 and 4.3.2, `System.Security.Cryptography.Pkcs` 9.0.4, and `System.Text.RegularExpressions` 4.3.0. `System.Security.Cryptography.Xml` 8.0.2 remained vulnerable in the upgrade but was no longer resolved by `Nop.Web`.
 
@@ -1041,9 +1061,9 @@ Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build,
 | R7 snapshot | R7 staged the working tree; `git diff --quiet` exited 0. Diffs compared the index with `BASE`. The untracked screenshots directory was outside the delivery. |
 | Remediation-run working tree | `git diff --name-status "$BASE"` returned the same 67 paths: 66 modified and this report added. `git status --short` showed only this report modified from the delivered commit. Final staging happens at commit. |
 
-### E25 Directory sorting fails on a cold cache (halt)
+### E25 Directory sorting fails after a cache reset or expiry (halt)
 
-Claim: on runtime 10.0.16 the framework async `ThenBy` used by the F1 fix (E10) can fail when display orders tie and the localized-name lookup suspends. After a cache reset, the states list, address form and checkout returned HTTP 500 on the target but not on the baseline. Source: remediation run against H10 (target publish, runtime 10.0.16) and H9 (`BASE` publish, runtime 9.0.23), both SQL Server installations with sample data, en-US the only published language and all localized properties loaded at startup (`X/w/G4a/languages.txt`); cache-clear probes without a restart: script `X/w/G4a/requests.py`, statuses `X/w/G4a/requests.log`, and earlier pre-check `X/lead/cold-states-precheck.txt`; separate paired restart check: `X/lead/restart-first-request.txt`.
+Claim: on runtime 10.0.16 the framework async `ThenBy` used by the F1 fix (E10) can fail when display orders tie and the localized-name lookup suspends. After both a cache reset and natural expiry, the first requests for the states list, address form and checkout returned HTTP 500 on the target but not on the baseline. Source: remediation run against H10 (target publish, runtime 10.0.16) and H9 (`BASE` publish, runtime 9.0.23), both SQL Server installations with sample data, en-US the only published language and all localized properties loaded at startup (`X/w/G4a/languages.txt`); cache-clear probes without a restart: script `X/w/G4a/requests.py`, statuses `X/w/G4a/requests.log`, and earlier pre-check `X/lead/cold-states-precheck.txt`; separate paired restart check: `X/lead/restart-first-request.txt`; natural expiry (remediation run): `X/w/P2/expiry.py`, `X/w/P2/expiry.json` (states list), `X/w/P2/expiry2.py`, `X/w/P2/expiry2.json` (address form and checkout).
 
 | Service method | Sort on the allow-listed line | Reached by |
 | --- | --- | --- |
@@ -1055,7 +1075,8 @@ Claim: on runtime 10.0.16 the framework async `ThenBy` used by the F1 fix (E10) 
 | `languageId > 0` | Storefront callers pass the working language, so an English-only store reaches the sort |
 | Equal display orders | The comparer reads the secondary keys only for ties; all 62 United States states share one display order, and the 249 countries use two (`X/w/G4a/languages.txt`) |
 | The name lookup suspends | `GetLocalizedAsync` (`src/Libraries/Nop.Services/Localization/LocalizationService.cs:576-595`) awaits the working language, the language list and, with two or more published languages, localized values; on a cold cache these read the database |
-| Cold cache | Admin Clear cache triggered failure. Restart reloads language entries; both English-only hosts returned 200 (first request; 30/30 concurrent). Earlier paired review: first post-restart German request (second published language) failed only on target. Default 60-minute expiry untested (`src/Libraries/Nop.Core/Configuration/CacheConfig.cs:11`). |
+| Cold cache | Admin Clear cache triggered failure. Restart reloads language entries; both English-only hosts returned 200 (first request; 30/30 concurrent). Earlier paired review: first post-restart German request (second published language) failed only on target. |
+| Natural expiry | First requests for states JSON, address form and checkout: target 500, baseline 200 (3/3 rounds per probe). The default 60-minute lifetime uses the same absolute expiry. |
 
 | Request, each first after admin Clear cache | H10 target | H9 baseline |
 | --- | --- | --- |
@@ -1068,6 +1089,28 @@ Claim: on runtime 10.0.16 the framework async `ThenBy` used by the F1 fix (E10) 
 | `Log` rows matching "Failed to compare two elements" | 14 before (the pre-check's 14 failures), 103 after: 89 new, one per HTTP 500 | 0 before and after |
 
 Each 500 logs `System.InvalidOperationException: Failed to compare two elements in the array.` with an inner `NullReferenceException` at ``System.Linq.AsyncEnumerable.EnumerableSorter`2.Compare``, through `QuickSort` and ``EnumerableSorter`1.SortAsync``, from `StateProvinceService.cs:line 123` (states), `CountryService.cs:line 89` (address) or `GetAllCountriesForBillingAsync` at `CountryService.cs:line 112` (checkout). The new H10 host-log lines (`X/host-h10.log`, excerpt `X/w/G4a/h10-sort-frames.txt`) hold 267 such messages, three per failure; the H9 excerpt `X/w/G4a/h9-sort-frames.txt` is empty. Sources: `X/w/G4a/stack-summary.txt`, `X/w/G4a/h10-first-stack.txt`, `X/w/G4a/sql-before.txt`, `X/w/G4a/sql-after.txt`. Repeats succeed because the abandoned lookup of the failed request still completes and fills the language cache.
+
+**Natural expiry (remediation run).** Both probes used the same fresh SQL Server installs with sample data, pairing the delivered snapshot (10.0.16) with the baseline (9.0.23). Only the environment variable `CacheConfig__DefaultCacheTime=1` shortened expiry; `appsettings.json` was unchanged. In each of three states-list rounds, requests warmed `/`, `/notebooks` and `/country/getstatesbycountryid/?countryId=237&addSelectStateItem=true` on both hosts. After 75 s without requests, the run fetched the states list first, then repeated it.
+
+| After natural expiry | H10 target | H9 baseline |
+| --- | --- | --- |
+| First states request | 500 in 3/3 rounds (89.2, 23.5, 25.1 ms) | 200 with 63 entries in 3/3 rounds (43.9, 35.2, 36.1 ms) |
+| Repeat states request | 200 with 63 entries | 200 with 63 entries |
+| `/notebooks` | 200 | 200 |
+| `Log` rows matching "Failed to compare two elements" | 0 → 3 | 0 → 0 |
+
+In each of six page-probe rounds, both hosts warmed the same three routes plus `/customer/addressadd` as administrator and guest `/onepagecheckout` with a notebook in the cart. Each route was requested twice; all warm-up requests returned 200 on both hosts. After 75 s without requests, each host received only one of the two pages as its first probe, then the probe was repeated. The rounds alternated between address form and checkout.
+
+| Page probes after natural expiry | H10 target | H9 baseline |
+| --- | --- | --- |
+| First administrator address form | 500 in 3/3 rounds (88.4, 22.2, 22.4 ms) | 200 with form in 3/3 rounds (90.5, 77.7, 74.0 ms) |
+| First guest one-page checkout | 500 in 3/3 rounds (24.8, 22.4, 21.9 ms) | 200 with form in 3/3 rounds (93.7, 109.4, 88.8 ms) |
+| Repeat of either page | 200 with form in every round | 200 with form in every round |
+| Log entries matching "Failed to compare two elements" | 5 → 11, one per failure | 0 → 0 |
+
+The one-minute probe setting changes only the duration, not the absolute-expiry mechanism used by the 60-minute default (`src/Libraries/Nop.Core/Configuration/CacheConfig.cs:11`, `src/Libraries/Nop.Core/Caching/MemoryCacheManager.cs:54`, `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:81`). The failure can recur whenever the directory and localization entries expire together.
+
+Acceptance QA (caching part 3; `expiry.json` in that part's evidence) independently saw 500 on the target and 200 on the baseline in all three states-list rounds. The target's log count of comparison errors rose from 9 to 18, with none on the baseline.
 
 Root cause: the framework sorter awaits the primary key computation, then starts the next sorter's computation without awaiting it ([`OrderBy.cs` at v10.0.16](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Linq.AsyncEnumerable/src/System/Linq/OrderBy.cs#L284-L367), line 351: `_next?.ComputeKeysAsync(elements, count, cancellationToken);`). When the secondary key suspends, sorting starts while its key array is still null; the first tie dereferences it and the array sort wraps the `NullReferenceException`. Ix.NET 6.0.3, the baseline sorter, awaits the chained computation ([`OrderedAsyncEnumerable.cs`](https://github.com/dotnet/reactive/blob/ixnet-v6.0.3/Ix.NET/Source/System.Linq.Async/System/Linq/Operators/OrderedAsyncEnumerable.cs#L777-L816), lines 787-789 and 813-815). The defect is [dotnet/runtime#135343](https://github.com/dotnet/runtime/issues/135343), fixed by [PR #135356](https://github.com/dotnet/runtime/pull/135356), merged to `main` for 12.0-preview1 (`X/w/G4a/pr135356.json`). No 10.0.x servicing release contains it; 10.0.16, released 2026-12-08, is the latest. The `Nop.Data` wrapper (E11, E12) is unaffected: its only key is the primary one, which is awaited. Sources: `X/w/G4a/OrderBy.cs`, `X/w/G4a/OrderedAsyncEnumerable.cs`; every link answered `curl -sI` with 200 (`X/w/G4a/links.log`).
 
@@ -1097,7 +1140,7 @@ Why SC1 did not detect it: the 14 F1 tests (E10) run these lines on in-memory SQ
 
 Change that would be needed: in both services, await each localized name into a list of entity and name pairs, then sort that list synchronously by display order and name and return the entities, as in the probe's last row; or adopt a 10.0.x servicing release that contains PR #135356 once published. Either remedy needs this entry's cold-cache requests re-run with ties and asynchronously resolved names, and evidence that a lookup failure reaches the caller.
 
-Invariant unmet: observable behaviour does not change (K1; the §0.10.1 constraint checked by SC1, SC5 and the provider comparison). Directory lists, address forms and checkout fail on a cold cache on the target and not on the baseline, in an English-only store. Earlier review runs reported the same failure on MySQL and PostgreSQL with a second published language, and none on the baseline; this pass did not repeat them, but the cause lies in the runtime sorter, not the database provider. The recorded SC1 and SC5 outcomes do not change, and the case is not an accepted exception.
+Invariant unmet: observable behaviour does not change (K1; the §0.10.1 constraint checked by SC1, SC5 and the provider comparison). In an English-only store, the first requests for the states list, address form and checkout returned 500 on the target and 200 on the baseline, both after a cache reset and after natural expiry. Earlier review runs reported the same failure on MySQL and PostgreSQL with a second published language, and none on the baseline; this pass did not repeat them, but the cause lies in the runtime sorter, not the database provider. The recorded SC1 and SC5 outcomes do not change, and the case is not an accepted exception.
 
 Decision (AAP §0.10.2): authorise the two-service change outside the allow-list; wait for a 10.0.x servicing release with PR #135356 and re-verify; or keep stores on the baseline runtime (E30) until one of these lands. Single-language stores are affected, so limiting the upgrade to them does not avoid the halt.
 
@@ -1141,6 +1184,8 @@ The driver now checks the configured pin on managed SNI even after ordinary chai
 | Windows sign-in | Not run. | Not run: the remediation host was Linux. The SQL-password installer probes do not exercise this mode. |
 
 Source: `X/out-t9/assets/Nop.Web.project.assets.json`, `X/out-t10/assets/Nop.Web.project.assets.json`, `X/publish-t10/runtimes/` and the inventory in `X/w/G5/broker-assets.log`. Unchanged interactive sign-in behaviour is not met for the affected Windows configuration; sign-in success has not been established. Choose the supported authentication mode and verify an actual cache connection and sign-in on a representative Windows host under its deployed account and sign-in policies. The primary database connection uses the same driver, so a raw database connection string with this mode and ID is affected in the same way. Deployments that do not use the affected authentication mode and client ID are not implicated by this change.
+
+The other Entra modes (Managed Identity, Default, Service Principal, Password and Integrated) use SqlClient's updated identity stack [E9]: `Azure.Core` 1.47.3 → 1.50.0, `Azure.Identity` 1.16.0 → 1.17.1, `Microsoft.Identity.Client` 4.76.0 → 4.84.2, `Microsoft.Identity.Client.Extensions.Msal` 4.76.0 → 4.78.0, and `Microsoft.IdentityModel.Abstractions` 7.7.1 → 8.14.0. The remediation run used Linux and had no Azure account; none of these modes was exercised, so sign-in remains unverified for the primary SQL Server database and the SQL Server distributed cache.
 
 **Decision for affected deployments (AAP §0.10.2).** The required cache package sets the minimum SqlClient version to 6.1.7; the remediation restore with 6.1.1 exited 1 with NU1605 (`X/w/G5/downgrade-control/restore.log`). No source or configuration remedy is allow-listed. Disabling certificate validation is not an option. The opt-in flag does not restore browser sign-in for the built-in ID; that would need a source change that sets a caller-supplied application ID whose registration allows the loopback redirect. Decide whether to proceed after the relevant operator validation, authorise a compatibility change outside the plan, or keep affected deployments on .NET 9 (E30). The ordinary SQL Server startup check does not clear either halt. No success criterion exercised a pin or this sign-in mode, so the SC1–SC7 results stand; the unchanged-behaviour invariant is unmet for affected deployments only.
 
@@ -1320,7 +1365,7 @@ Claim: Paired QA observed the same defects on BASE and the target; they are reco
 | Redis cache | A Redis outage returned HTTP 500 for every request tested in Redis cache mode. There is no local fallback; requests recovered once Redis returned. | `src/Presentation/Nop.Web.Framework/Infrastructure/NopStartup.cs:112–116`; `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:111–117`, `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:161–177`. |
 | Redis cache | An unreachable Redis server aborted startup in Redis cache mode while the host was loading common settings. | `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ApplicationBuilderExtensions.cs:224–231`; `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ServiceCollectionExtensions.cs:223–228`; `src/Libraries/Nop.Services/Configuration/SettingService.cs:496–502`. |
 | SQL Server cache | Enabling SQL Server distributed cache does not create its table. The tested hosts aborted at startup until it was provisioned; dropping it while running made requests return HTTP 500. | `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ServiceCollectionExtensions.cs:214–221`; `src/Libraries/Nop.Services/Caching/MsSqlServerCacheManager.cs:23–29`; `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:111–117`. |
-| Admin forms | In paired tests, multi-submit forms using `FormValueRequired` returned 404 for all but one action with `Accept-Encoding: identity`. The reachable action varied across restarts; browser requests with compression accepted all tested buttons. | `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:198`, `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:232`, `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:251`, `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:270`; `src/Presentation/Nop.Web.Framework/Controllers/FormValueRequiredAttribute.cs:55–82`. |
+| Multi-submit forms | With identity encoding, only one admin action was reachable (varied across restarts); browser compression accepted all tested buttons. Remediation run: `POST /cart` (`updatecart`) returned 404 with identity, 200 with gzip (multipart and URL-encoded). Acceptance QA also saw a URL-encoded 404. | Shared `FormValueRequired`: `src/Presentation/Nop.Web.Framework/Controllers/FormValueRequiredAttribute.cs:55–82`; `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:198,232,251,270`; `src/Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1215–1217`. Cart spot check: `X/w/P3/spot.json`. |
 | Scheduling | `POST /scheduletask/runtask` accepts anonymous requests without an antiforgery token. Admin `RunNow` requires permission but can execute via GET without an antiforgery token. | `src/Presentation/Nop.Web/Controllers/ScheduleTaskController.cs:21–32`; `src/Libraries/Nop.Services/ScheduleTasks/ScheduleTaskService.cs:62–68`; `src/Presentation/Nop.Web/Areas/Admin/Controllers/ScheduleTaskController.cs:110–119`. Remediation run: both hosts returned HTTP 204 with no task specified (`X/w/G8b/scheduler-no-task.log`). |
 | Plugin startup | `WebAppTypeFinder` enumerates `ConcurrentDictionary` values; equal startup orders and route priorities have no tie-breaker. Across starts the `IThumbService` winner (AzureBlob or CloudflareImages), Omnisend admin form URL and admin menu order varied. | `src/Libraries/Nop.Core/Infrastructure/WebAppTypeFinder.cs:23`, `src/Libraries/Nop.Core/Infrastructure/WebAppTypeFinder.cs:237`; `src/Libraries/Nop.Core/Infrastructure/NopEngine.cs:112–121`; `src/Plugins/Nop.Plugin.Misc.AzureBlob/Infrastructure/PluginNopStartup.cs:24–46`; `src/Plugins/Nop.Plugin.Misc.CloudflareImages/Infrastructure/PluginNopStartup.cs:26–48`; `src/Presentation/Nop.Web.Framework/Mvc/Routing/RoutePublisher.cs:41–50`; `src/Plugins/Nop.Plugin.Misc.Omnisend/Infrastructure/RouteProvider.cs:17–31`; `src/Presentation/Nop.Web/Infrastructure/RouteProvider.cs:797`; `src/Presentation/Nop.Web.Framework/Infrastructure/NopStartup.cs:310–318`; `src/Presentation/Nop.Web.Framework/Menu/AdminMenu.cs:1077–1081`; `src/Libraries/Nop.Services/Events/EventPublisher.cs:20–30`. |
 | Plugin: Brevo | Admin error bars did not appear: newlines in API errors inserted through `Html.Raw` break the notification script’s string literal. | `src/Plugins/Nop.Plugin.Misc.Brevo/Controllers/BrevoController.cs:154–160`; `src/Presentation/Nop.Web/Areas/Admin/Views/Shared/Notifications.cshtml:16–20`. |
@@ -1353,7 +1398,7 @@ Source for V1–V11: the external remediation-run QA security assessment, part 5
 | V4 | Admin picture upload with SVG enabled. | The store served the file from its own origin as `image/svg+xml`; both alerts fired. |
 | V5 | RoxyFileman upload case. | The store served the file from its own origin as `text/html`; an alert fired. |
 | V6 | Non-image picture upload with a mismatched media type. | The upload succeeded; the stored picture MIME type was `text/html`. |
-| V7 | Invalid admin states lookup and picture filename; oversized storefront search and registration first name; nonexistent address country and Swiper edit picture; RoxyFileman folder download outside its permitted path. | Each case returned HTTP 500. |
+| V7 | Invalid admin states lookup and picture filename; oversized storefront search and registration first name; nonexistent address country and Swiper edit picture; RoxyFileman folder download outside its permitted path. | Each case returned HTTP 500. Remediation run: a 5,000-character storefront search returned HTTP 500 on both hosts (SQL Server: “String or binary data would be truncated”; `X/w/P3/spot.json`, `X/w/P3/log-rows.txt`). |
 | V8 | Swiper slide add, list, and delete with a nonexistent picture. | Add redirected (302); the slide list returned HTTP 500; delete returned null and the slide remained. |
 | V9 | Swiper settings save with a non-numeric autoplay delay. | Validation and success messages appeared together; the delay saved as zero and rendered as zero on the storefront. |
 | V10 | Address with country United States and state Tirol (Austria). | The address saved with that pair (HTTP 302). |
@@ -1380,6 +1425,81 @@ Source: Microsoft's [cookie authentication breaking-change notice](https://learn
 
 Scan: `git grep -n -P '<AAP pattern>' -- 'src/*.cs' 'src/*.cshtml'` from the repository root, once per selector; count matching lines and distinct file paths. Q11, Q12 and Q18 exited 1 (no matches); Q19 exited 0. The anonymous controller challenge in E18 still redirects: `curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:<port>/admin` returned HTTP 302 with `/login?returnUrl=%2Fadmin` on the same origin on both the target and baseline hosts.
 
+### E32 Storefront CPU and latency (halt)
+
+Claim: on runtime 10.0.16, TieredPGO increases the cost of compiling expressions in unchanged storefront paths. Storefront pages and checkout take longer on the server, and the same server handles less traffic. No allow-listed change restores parity.
+
+Source: remediation run, `X/w/P1/probe/Program.cs`, `X/w/P1/probe/probe.csproj`, `X/w/P1/probe.log`, `X/w/P1/perf.py`, `X/w/P1/perf-default.json` and `X/w/P1/perf-pgo0.json`; acceptance QA performance parts 2 and 3, API part 1, caching part 3 and concurrency part 4, as identified below. The remediation hosts used `BASE` and the delivered snapshot (E2), with fresh SQL Server installations and sample data.
+
+**Remediation run: isolated probe.** Elapsed µs per operation, 2,000 iterations after 200 warm-ups per operation, three rounds. The compile-only case also reads JIT time from `JitInfo`.
+
+| Operation | Baseline 9.0.23 | Target 10.0.16 | Target, TieredPGO off | Target, tiered compilation off | Target, W^X off |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Compile `u => u.Host` | 21.0–21.6 | 516.7–554.7 (JIT: 508–562 µs/op) | 23.7–24.6 | 23.0–24.3 | 520.3–526.7 |
+| `AsQueryable`, two `Where` filters, `ToList` on 100 items | 703–718 | 1,236–1,260 | 713–762 | 767–798 | 1,249–1,262 |
+
+**Remediation run: paired hosts.** Three interleaved rounds, 60 sequential requests per page after five warm-ups, with process CPU sampled from `/proc`. Deltas below compare target with baseline in steady rounds 2 and 3. Median response time for the main HTML pages rose about 10–20 ms by default and mostly no more than 5 ms with TieredPGO off.
+
+| Page | Default CPU per request | CPU per request with target `DOTNET_TieredPGO=0` |
+| --- | ---: | ---: |
+| Home | +22%, +24% | +5%, +7% |
+| Category | +20%, +20% | +8%, +11% |
+| Product | +21%, +21% | +11%, +11% |
+| Search | +15%, +14% | +4%, +9% |
+| Cart | +31%, +22% | +2%, +4% |
+| Not found | +16%, +14% | +8%, +10% |
+| States JSON | 0%, −11% | −5%, −2% |
+
+**Acceptance QA.** Paired values are baseline → target. The checkpoint flagged latency gaps consistently over both 20% and 10 ms; the affected workloads and controls differ by part.
+
+| Part | Measurement | Observed result |
+| --- | --- | --- |
+| Performance part 2 | Sustained mixed load, 15 requests/s, three 900 s rounds | CPU per request 68.1–71.6 → 85.0–88.6 ms (+23–26%) |
+| Performance part 2 | JIT counters and thread-time trace | JIT time per 30 s: 13.2–14.2 → 22.5–23.4 s; about 88,000 methods on either runtime. Busy time under `Expression.Compile`: 12.8 → 33.4 s per 60 s. |
+| API part 1 | 20 workers, 600 s per host | Throughput 20–28% lower; p50 28–44% higher. SQL work per request matched. |
+| API part 1 | Checkout step latency | `OpcSaveShippingMethod` +25–33%, `OpcSavePaymentInfo` +25–28%, `OpcSaveBilling` +22–36% at 50 concurrent with the grown dataset. |
+| API part 1 | JIT share and method count | JIT share of request CPU 49–56% → 60–70%; compiled discount lambdas 6,393 → 6,394 over 200 requests. |
+| API part 1 | JIT time per method | About 50–65% higher: shipping 0.55 → 0.90 ms, payment 0.49 → 0.75 ms, category update 0.35 → 0.53 ms. |
+| Performance part 3 | Desktop Lighthouse TTFB | Home 50.8 → 64.6 ms; `/notebooks` 78.7 → 103.0 ms; `/cart` 91.3 → 120.0 ms. |
+| Performance part 3 | Mobile Lighthouse TTFB | `/notebooks` 171.1 → 218.3 ms (+28%); `/cart` 94.6 → 120.8 ms (+28%). |
+| Performance part 3 | Direct HTTP | Cart 83.5 → 102.5 ms; notebooks 71.4 → 86.6 ms. |
+| Performance part 3 | Checkout POST medians, two HTTP batches | `OpcSaveShippingMethod`: 46.2/42.8 → 60.8/58.2 ms (+32%/+36%); `OpcSavePaymentInfo`: 49.1/48.3 → 68.0/63.0 ms (+39%/+30%). |
+| Performance part 3 | Checkout-attribute change POST, two HTTP batches | 43.9/45.0 → 54.5/55.5 ms (+24%/+23%). |
+| Performance part 3 | Server total over all HTTP purchase steps, two batches | 770.7/750.6 → 907.2/875.7 ms (+17.7%/+16.7%). |
+| Performance part 3 | Sequential cart thread-time profile | `Expression.Compile` 18.25 → 36.93 ms per request, mainly through the `EnumerableQuery` fallback; see `trace-cart-net{9,10}.nettrace` in that part's evidence. |
+| Caching part 3 | Search p50 | At 18 per page, 166–182 → 210–227 ms in the first two runs (flagged 3/3 each); a fresh restart was not flagged. At 9 per page after the soak, +20 ms (1.20×, flagged 3/3). |
+| Caching part 3 | Paging scale and soak | About 2–2.5 ms extra per rendered product: +2.5–7 ms at 3, +11–18 at 6, +16–17 at 9, +36–46 at 18; beyond-last −1.7 ms. 420 s soak: 2,407 → 1,994 requests (−17%). |
+| Caching part 3 | Search controls and profile | Identical response bytes and SQL. `Expression.Compile` 24 → 53 ms per request (`trace9.speedscope.json`, `trace10.speedscope.json` in that part's evidence). W^X off narrowed the ratio only to 1.18×. |
+| Concurrency part 4 | Serial CPU per request | Home 80.5–82.7 → 97.3–100.5 ms; `/notebooks` 98.5–99.2 → 118.5–125.5 ms; `UpdateCart` 166.0–176.5 → 207.8–223.0 ms. |
+| Concurrency part 4 | Latency under concurrency | `UpdateCart` p50 +24–32% at 20 concurrent; `/notebooks` p50 +25–29% and home p95 +25–50% at 50 concurrent. |
+| Concurrency part 4 | Controls | Static, states JSON and admin grid requests cost the same or less; SQL statement counts and logical reads were identical. |
+
+**Root cause.** With TieredPGO on by default in 10.0.16, JIT compilation of the dynamic methods produced by `Expression.Compile` dominates the ≈25× slowdown of the isolated compile-only operation. Turning TieredPGO off largely removes the gap without changing application code. Profiles and similar compiled-method counts tie the request-level increase to the higher cost of repeated compilation, not more SQL work. The trigger sites are unchanged from `BASE`:
+
+| Trigger | Source |
+| --- | --- |
+| `GetInformation` creates a new MaxMind `DatabaseReader` on each geo lookup (about 12 per request in performance part 2); MaxMind builds activators with compiled expressions. | `src/Libraries/Nop.Services/Directory/GeoLookupService.cs:44–60` (construction at 53) |
+| `GetLocalizedAsync` compiles `keySelector` when it falls back to the default value; product listing calls it for each product's display fields. | `src/Libraries/Nop.Services/Localization/LocalizationService.cs:601–605`; `src/Presentation/Nop.Web/Factories/ProductModelFactory.cs:1361–1376` |
+| `GetAllDiscountsAsync` wraps a cached list in `AsQueryable` before filtering; materializing the query falls back to `EnumerableQuery`, which compiles its expressions per call. | `src/Libraries/Nop.Services/Discounts/DiscountService.cs:203–250` |
+| The cached-list branch of `GetEntityLocalizedPropertiesAsync` also uses `AsQueryable` and reaches the same `EnumerableQuery` compilation path. The database branch is separate. | `src/Libraries/Nop.Services/Localization/LocalizedEntityService.cs:137–156` |
+
+| Option | What was tried and why it does not settle the halt |
+| --- | --- |
+| TieredPGO off: `<TieredPGO>false</TieredPGO>` in `Nop.Web.csproj`, `System.Runtime.TieredPGO=false` in runtimeconfig, or `DOTNET_TieredPGO=0` | Tested the environment switch only: near parity in the remediation run. In acceptance QA performance part 2, CPU was 63.4 → 65.0 ms/request (+2.5%) and p50 was 69 → 68 ms. All forms are outside the allow-list. |
+| `TieredCompilation=0` | Restored near-baseline compile cost in the probe; turning off tiered compilation is also outside the allow-list. |
+| W^X off | Did not restore parity in the probe or performance QA; only narrowed the caching QA gap as above. |
+| `OSR_HitLimit=0`, `TC_QuickJitForLoops=0`, `ReadyToRun=0` | Tried in acceptance QA performance part 2; none improved the compile cost. |
+| Stop compiling expressions on each request | Not applied or tested as a code change: the affected source edits are outside the allow-list. |
+| Wait for a servicing release | No release that restores expression compilation cost was identified or confirmed in this pass. |
+
+Source for the project and environment switch forms: Microsoft's [runtime compilation settings](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/compilation#profile-guided-optimization) (`curl -sI -L`: HTTP 200).
+
+Change that would be needed: disable TieredPGO for the storefront host, or change the code to reuse one geo reader, cache compiled selectors and filter cached lists with LINQ to Objects instead of `EnumerableQuery`. Repeat the paired CPU and latency runs for either remedy before claiming parity.
+
+Invariant unmet: preserve performance characteristics (Rule 1 MUST 1; K1 and the preserved-behaviour requirement in AAP §0.3.2). The measured mixed workload shows storefront capacity per server down by about a fifth. The existing SC1–SC7 verdicts stand; the halt is not an accepted exception.
+
+Decision (AAP §0.10.2): authorise the TieredPGO switch, authorise the code changes, wait for a .NET 10 servicing release that restores expression compilation cost and re-verify with the probe in `X/w/P1/probe/`, accept the extra CPU with the invariant still unmet, or keep stores on the baseline (E30). Neither remedy was applied to the delivered snapshot.
+
 ## Glossary
 
 | Term | Meaning |
@@ -1387,6 +1507,17 @@ Scan: `git grep -n -P '<AAP pattern>' -- 'src/*.cs' 'src/*.cshtml'` from the rep
 | SDK | The .NET software development kit that builds the solution; a repository-root pin selects its version (E4) |
 | TFM (target framework) | The framework a project compiles for, here net9.0 before and net10.0 after |
 | Runtime, shared framework | The installed .NET and ASP.NET Core libraries a running application loads, here 9.0.23 and 10.0.16 |
+| JIT | Just-in-time compilation: translating code into machine instructions while the application runs |
+| TieredPGO | Tiered profile-guided optimisation: the runtime uses measured usage to guide later JIT optimisation |
+| `EnumerableQuery` | An in-memory query provider that can compile expression trees when enumerated |
+| LINQ to Objects | Filtering and transforming in-memory data using delegates rather than a query provider |
+| TTFB | Time to first byte: time from requesting a page to receiving the first response byte |
+| p50 and p95 | Median and 95th-percentile response times; 50% and 95% of measured requests finish at or below those times |
+| AJAX | Browser requests that update part of a page without reloading it |
+| W^X | Write xor execute: a memory protection policy that prevents code pages from being writable and executable at the same time |
+| OSR | On-stack replacement: switching to optimised code while a method is still running |
+| QuickJitForLoops | Runtime option to allow faster initial compilation for methods with loops |
+| ReadyToRun | Precompiled machine code the runtime can use instead of compiling a method at first use |
 | Patch line | One 10.0.x release shared by the seven Microsoft and System package references that were on 9.0.9, here 10.0.16 |
 | NU1605, NU1510, NU1201 | NuGet codes: a package downgrade that fails restore; a reference to a package the framework already supplies; a project referencing a project with an incompatible target |
 | ASPDEPR codes | ASP.NET Core 10 obsolescence warnings for APIs that still work |
