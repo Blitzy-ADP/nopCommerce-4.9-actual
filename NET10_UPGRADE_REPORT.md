@@ -2,140 +2,176 @@
 
 ## At a Glance
 
-1. **The migration is not complete.** The store builds, passes its tests and runs on .NET 10, but plugins already compiled for .NET 9 that call one public data-layer sorting helper fail until recompiled; no permitted change keeps that binary contract, so the case awaits your decision (see Plugin-binary compatibility).
-2. **Store behaviour is unchanged where measured.** All 1,060 baseline tests keep their outcomes in three runs, and fresh installations on SQL Server, MySQL and PostgreSQL give the same schema, plugins, pages, prices and search results on both runtimes (see Test equivalence, Database providers).
-3. **The platform moved as specified.** Every project and plugin targets .NET 10; the SDK pin, both container images and the plugin-pruning helper moved; the seven Microsoft and System packages share patch 10.0.16 (see Platform and SDK, Packages).
-4. **Three .NET 10 changes forced small fixes.** A compiler change, the framework's own async query library and a stricter SQLite engine required one build setting, three sorting calls and two test-only queries; one sorting edge case now fails later and differently (see Forced code changes).
-5. **Plugins publish, install and load correctly.** All 27 plugins publish for .NET 10 with pruning intact, install, render their views at runtime and raise no load warning (see Publish and plugins, Startup).
-6. **The container image works on the .NET 10 Alpine base.** It builds, its native libraries resolve, and the installed store serves pages with full globalization (see Container).
-7. **Two success criteria are not met as worded.** The build has zero errors but five new warning categories, kept visible by design, and Npgsql stays on a 9.0 release because nothing forces a move (see Build warnings, Packages).
+1. **The migration is not complete.** After a cache reset, address and checkout pages can fail; precompiled plugins that use the sorting helper also fail (see Forced code changes and Plugin-binary compatibility).
+2. **Other compatibility decisions remain.** SQL Server certificate pins and Windows Entra sign-in, third-party JSON input, failed-request logging, sorting behaviour and a test that still needs SQLite all have open halts (see Open Items).
+3. **Five criteria are not met.** New warnings, the retained Npgsql version, a missing plugin dependency, the store name absent from the home-page title and missing container build provenance account for the shortfall (see Open Items).
+4. **The tests match; the database comparison does not fully match.** Measured column shapes, plugin sets, pages and selected catalog results agree, but random product-review counts differ; startup diagnostics also changed (see Test equivalence, Database providers and Startup).
+5. **The platform moved as specified.** The SDK, projects, both container bases, build helper and aligned package versions moved (see Platform and SDK and Packages).
+6. **Only forced fixes were applied.** They address query translation, async sorting binding and SQLite test failures (see Forced code changes).
+7. **Runtime checks reached the installed store.** All 27 plugins installed and loaded; runtime view rendering was demonstrated with Swiper, and the container loaded ICU and displayed US-dollar prices (see Startup and Container).
+8. **The report records 67 issues that predate the migration; none was fixed.** Recovery links can appear in routine logs; to avoid exposing credentials and customer data in verbose logs, never enable Debug or Trace logging in production (see Open Items).
 
-Scope covered: platform identifiers, forced package and code changes, one characterisation test, and verification of tests, build, publish, startup, three databases, the container and plugin-binary compatibility.
+Scope covered: platform and forced changes, the characterisation test, and build, publish, startup, provider, container and plugin compatibility checks.
 
-Scope excluded: the nopCommerce version, schema, migrations, upgrade scripts, plugin metadata, hosting files, new language or framework features, the package-audit suppression and FluentAssertions 8.
+Scope excluded: nopCommerce version, schema and migrations, upgrade scripts, plugin metadata, hosting files, new language or framework features, the package-audit suppression and FluentAssertions 8.
 
-Open gaps: two halts awaiting decision, two criteria not met and the unverified areas, all listed in Open Items.
+Open gaps: compatibility halts, five unmet criteria and unverified coverage are listed in Open Items.
 
 24 of 24 items covered [E1].
 
-5 of 7 success criteria met [E1].
+2 of 7 success criteria met [E1].
 
 ## Scope and Approach
 
-This is a platform-only move: nopCommerce stays 4.90 with the same schema, plugin API and supported-version metadata. An untouched .NET 9 baseline of the base commit was measured first; the migrated checkout was then measured on the same machine with the same commands, and every result compares the two. The version set used is patch 10.0.16 for the seven Microsoft and System packages, SDK 10.0.405 with runtime 10.0.16 for validation, Azure.Identity 1.17.1 and Microsoft.Data.SqlClient 6.1.7; a fresh registry query before the run found no newer patch [E2]. Procedure deviations from the plan and the plan's conflict decisions are recorded with their reasons [E3].
+The work targets the platform only: nopCommerce stays at 4.90, with no schema or supported-version metadata edits. Equivalence measurements pair the untouched .NET 9 baseline with the migrated checkout; container and delivered-tree checks are target-only, and intermediate runs isolate failures and fixes [E3]. Validation used SDK 10.0.405 and runtime 10.0.16. A fresh registry check confirmed 10.0.16 as the latest common patch for the seven migration references; the derived minimums were Azure.Identity 1.17.1 and Microsoft.Data.SqlClient 6.1.7. Measurements made after the final run are labelled remediation run [E2].
 
 ## Findings by topic
 
 ### Platform and SDK
 
-Thirty framework declarations (the shared build properties, 27 plugins and both helper build files) now name .NET 10 and none names .NET 9; the 24 plugin-authoring templates show the same target, so plugins created from them can reference the host. The SDK pin moved to the .NET 10 line with its roll-forward rules unchanged, and both container base images moved to the 10.0 Alpine line [E4]. The plugin-pruning helper was rebuilt for .NET 10 from unchanged source and runs in every build [E5]. Every edit is byte-exact outside its changed tokens, with line endings, byte-order marks and final newlines preserved, so no change is whitespace-only or a rename [E6]. Each changed file carries its scope reason in the change ledger [E24].
+Thirty framework declarations (the shared build properties, 27 plugins and both helper build files) now name .NET 10 and none names .NET 9; the 24 plugin-authoring templates show the same target, so plugins created from them can reference the host. The SDK pin moved to the .NET 10 line with its roll-forward rules unchanged, and both container base images moved to the 10.0 Alpine line [E4]. The rebuilt plugin-pruning helper ran successfully in the recorded solution builds [E5]. Every edit is byte-exact outside its changed tokens, with line endings, byte-order marks and final newlines preserved, so no change is whitespace-only or a rename [E6]. Each changed file carries its scope reason in the change ledger [E24].
 
 ### Packages
 
-Ten package references changed version and none was added or removed [E7]. Seven Microsoft and System packages moved together to 10.0.16. Three more moved because .NET 10 forced them: Azure.Identity and Microsoft.Data.SqlClient to the minimum the new SQL Server cache package requires, and System.Linq.Async to 7.0.0, the first release that compiles beside the framework's built-in async queries. Four packages needed a decision and kept their versions: Npgsql 9.0.3 and linq2db 5.4.1 work unchanged, System.Net.NameResolution 4.3.0 is now redundant but harmless, and FluentAssertions stays below its relicensed version 8 [E8]. Beneath the direct references, the resolved package graph gained 3 packages, re-versioned 27 and dropped 123, mostly framework-supplied packages the .NET 10 SDK now prunes [E9].
+Ten package references changed version; none was added or removed [E7]. Beyond the seven patch-aligned references, two third-party packages, Azure.Identity and Microsoft.Data.SqlClient, moved to the minimums required by the SQL Server cache package. The legacy System.Linq.Async moved to 7.0.0, the first release that compiles beside the framework's async query library.
+
+Npgsql 9.0.3 and linq2db 5.4.1 kept their pins. The framework already supplied System.Net.NameResolution on the baseline, so the new NU1510 notice did not force a change to 4.3.0. FluentAssertions stays below its relicensed version 8 [E8]. The resolved graph gained 3 packages, re-versioned 27 and recorded 123 removals covering 122 distinct package IDs [E9]. The selected restore assets are recorded for all 48 declarations [E28].
+
+The newer SQL Server driver enforces configured certificate pins on managed connections and brokers interactive Windows Entra sign-in [E26]. The Newtonsoft JSON reader now stops at the error limit; Facebook sign-in uses Graph API v22.0 [E27]. See Open Items for rollout decisions and checks.
 
 ### Forced code changes
 
-Three .NET 10 behaviour changes reached the code, each pinned by tests that fail without the fix [E10]:
+Three .NET 10 failures forced edits; existing tests reproduced each one [E10]:
 
 | Cause | Effect without the fix | Fix |
 | --- | --- | --- |
 | C# 14 binds list-membership checks inside database queries differently | 18 tests fail: linq2db 5.4.1 cannot translate localization, product and vendor queries | One build setting keeps C# 13 for every project |
-| The framework now ships async LINQ, and System.Linq.Async's sorting methods no longer bind at runtime | 14 tests fail: country and state lists, address forms and checkout steps crash | Three sorting calls use the framework's equivalent |
-| Microsoft.Data.Sqlite 10 ships a stricter SQLite engine | 2 tests fail in the test-only data provider | Two test queries quote table names correctly |
+| The framework now ships async LINQ, and System.Linq.Async's sorting methods no longer bind at runtime | 14 tests fail across country and state lists, address forms and checkout | Three calls use framework sorting; country and state sorting still fails after a cache reset [E25] |
+| Microsoft.Data.Sqlite 10 ships a stricter SQLite engine | 2 tests fail in the test-only data provider | Two test queries use accepted string literals to look up sequence records |
 
-A new characterisation test covers the one sorting call no existing test reached: it passes on .NET 9, fails on .NET 10 before the fix and passes after it [E11]. That fix changes one edge case: when a caller passes no sort-key function, the error now appears during enumeration and as a different exception type, and an empty list raises none [E12]. No caller in the repository does this.
+If the name lookup pauses while reloading the cache, the state list, address form and checkout can return errors even in an English-only store. Earlier review runs saw the failure after restart only for a second store language; this English-only store passed, and cache expiry was not tested. The suite's database calls complete synchronously and miss the failure; the upstream fix is not in a .NET 10 update [E25].
+
+The new characterisation test passes on the baseline, fails before the wrapper fix and passes in the final runs [E11]. It verifies sort order with a valid key, not preservation of the helper's error handling, cancellation or allocation behaviour [E12].
 
 ### Test equivalence
 
-Three baseline runs agreed on all 1,060 test cases: 1,052 passed and 8 were skipped for documented reasons. Three target runs held exactly those cases plus the new test; every case kept its outcome and skip reason, the new test passed, and no discrepancy needed diagnosis. The VAT-number cases reached the live tax services and passed on both sides, while 75 database-provider cases pass without touching a database on either side [E13].
+Three baseline runs agreed on all 1,060 cases: 1,052 passed and 8 were skipped for documented reasons. The three final target runs preserved every outcome and skip reason and added one passing test; no discrepancy needed diagnosis in those paired runs. The VAT-number cases reached the live tax services and passed on both sides. In 75 passing provider cases the bodies did not exercise SQL Server, MySQL or PostgreSQL; SQLite setup and cleanup still ran. Separate paired verification reproduced a pre-existing intermittent locker test failure on the baseline [E13].
 
 ### Build warnings
 
-The solution builds with zero errors on both SDKs. Distinct warnings rose from 3 to 53, and five categories are new: obsolete ASP.NET Core forwarded-header and action-context APIs, obsolete System.Linq.Async methods, an async-stream analyzer advisory and the redundant-package notice [E14]. They are counted and left visible, neither suppressed nor fixed, because fixing them would change public constructors or exceed the forced minimum. None falls on an edited line.
+Both SDKs built the solution with zero errors. In the remediation run's full-line count, warnings rose from 3 to 54 across five new categories: obsolete ASP.NET Core forwarded-header and action-context APIs, obsolete System.Linq.Async methods, an async-stream analyzer advisory and the redundant-package notice [E14]. None falls on an edited line. The warnings remain visible: fixes would change public constructors or exceed the forced minimum.
 
 ### Publish and plugins
 
-The published application targets .NET 10 and keeps workstation, non-concurrent garbage collection. All 27 plugin folders publish with .NET 10 assemblies; pruning ran for the host and every plugin and left no duplicate of a host assembly, and each folder holds the same assembly list as on .NET 9. One cryptography assembly used by the five plugins that ship their own packages now comes from the ASP.NET Core 10 runtime instead of the application folder [E15].
+The Release publish keeps workstation, non-concurrent garbage collection. The host and all 27 plugin folders target .NET 10, and pruning left no duplicate host assemblies. All five plugins that ship their own dependencies lack a required cryptography assembly in their folders; ASP.NET Core makes it available at runtime, but that does not meet the publish criterion [E15].
 
 ### Plugin-binary compatibility
 
-Comparing every public and protected type and member of the five core assemblies across both builds found exactly one difference: the data-layer sorting helper's result type is now defined by the framework instead of System.Linq.Async [E16]. A plugin binary compiled for .NET 9 against 4.90 fails on .NET 10 when it calls that helper, while its other helper calls and its own direct System.Linq.Async calls still work. No change within this plan restores the old contract, and keeping the old package breaks the build. This is a halt awaiting your decision between three options: accept recompilation of affected third-party plugins, authorise a compatibility change outside this plan, or keep those deployments on .NET 9. Until then the plugin-compatibility invariant is unmet. The comparison does not clear custom attributes (including obsolete markers), constants and default values, generic constraints, property and event declarations beyond their accessors, or assembly-level metadata.
+Comparing declared public and protected types, base types, interfaces, and method and field signatures in the five core assemblies found one difference: the framework now defines the sorting helper's result type. The probe's .NET 9 plugin binary fails when it calls that helper on .NET 10; the two other calls tested still work. The old package breaks the build, and no permitted change restores the binary contract [E16]. Source evidence is limited to unchanged declarations and what the bundled plugins use; Open Items lists the remaining coverage.
 
 ### Database providers
 
-For each of SQL Server, MySQL and PostgreSQL, a fresh installation with sample data on each runtime gave identical column shapes (146 tables, 1,292 columns), plugin sets, page checks and notebook-category and search results with prices. Row counts matched in every table except product reviews, which the sample-data installer creates at random on any runtime [E17].
+On SQL Server, MySQL and PostgreSQL, the paired installs matched on measured column shapes (146 tables, 1,292 columns), installed plugin sets, page checks and selected catalog and search results, including prices. The comparison did not meet the identical-results condition: sample product-review counts differed, and baseline installs already showed the same variability [E17]. Separately, a nonmatching SQL Server certificate pin now prevents the installer from connecting [E26].
 
 ### Startup
 
-On SQL Server the .NET 10 publish installed through the web installer, restarted and installed all 27 plugins. The administrator reached the dashboard; the system warnings page reported no assembly collision, missing assembly or incompatible plugin; and the home page, a category page, the anonymous admin redirect to sign-in and a plugin's settings page all rendered, with plugin views compiled at runtime. The event log held no errors [E18].
+On SQL Server the web installer completed and the host restarted. The category page, anonymous admin redirect, signed-in dashboard and warnings page met their checks; no plugin load warnings or error-level events were found. The Swiper storefront and admin views compiled at runtime. The home-page title shows the default and home-page titles, not the installed store name, so criterion 5 is not met [E18].
+
+The platform now adds two Information entries for a failed outbound HTTP request and includes the rejected value in the outer startup diagnostic for invalid typed settings [E27].
 
 ### Container
 
-The image builds on the 10.0 Alpine base images. Inside it every native package installed and every shared library of the two edge packages resolves, matching an earlier probe of the same base. The installed, restarted container served the store with all 27 plugins on runtime 10.0.16, loaded ICU and formatted prices in US dollars, which shows full globalization [E19].
+The Alpine image built and the checked native libraries resolved. After installation and restart, the store ran on 10.0.16, loaded ICU and displayed US-dollar prices. Criterion 6 has the same title failure as startup, and the final run does not establish which base-image digests the build used [E19].
 
 ## Open Items
 
 | Gap | Resolution or next step |
 | --- | --- |
-| Halt: .NET 9-compiled third-party plugins that call the data-layer sorting helper fail on .NET 10 [E16] | Decide: accept recompilation, authorise a compatibility change outside this plan, or keep those deployments on .NET 9 |
-| Halt: the sorting helper called without a sort-key function fails later, with another exception type [E12] | Decide: accept the difference, or authorise an argument check beyond the permitted changes |
-| Criterion 2 not met: five new warning categories [E14] | Separate clean-up task; clearing the action-context notice changes public constructors |
-| Criterion 3 not met: Npgsql 9.0.3 kept; Npgsql 10 untested [E8] | Separate evaluation of Npgsql 10 against PostgreSQL |
-| Unverified: effects on third-party source code beyond what the bundled plugins use, and the metadata areas not compared [E16] | Build representative third-party plugins; extend the comparison |
-| Unverified: upgrades of databases created by older versions; indexes, constraints and defaults; queries beyond the exercised pages [E17] | Upgrade test from a 4.80 database; full schema comparison |
-| Unverified: Avalara tax, Azure Blob storage, Brevo, Google Authenticator and Facebook login load but need external accounts [E18] | Sandbox-account tests |
-| Not exercised: 75 provider test cases skip their database work [E13] | Supply test connection strings |
-| Helper rebuild not reproducible byte-for-byte; original build output not kept [E5] | Accept, or recommit a recorded rebuild |
-| Obsolete but working: Razor runtime compilation, forwarded-header network settings, action-context accessor [E20] | Plan their migration with the warning clean-up |
-| Opportunity: linq2db 6.6 or later would allow removing the C# 13 setting [E8] | Separate upgrade |
-| 5 pre-existing container defects, including the root user and edge packages installed without signature checks [E21] | Separate hardening task |
-| 6 pre-existing package defects, including two advisories and the hidden transitive audit [E21] | Separate dependency task |
-| 7 pre-existing build, test and formatting smells [E21] | Recorded only, as the scope rule requires |
-| Amendments and reverted changes: none occurred [E24] | None needed |
-| Product description still says the product runs on .NET 9 [E22] | Separate documentation change |
-| Hosts need SDK 10.0.100 or later (builds, Kudu) or the ASP.NET Core 10 Hosting Bundle (IIS); images need Docker with BuildKit; .NET 9 SDK only reproduces the baseline; no pipeline definition exists [E23] | Update external build and hosting environments |
+| Halt: cold-cache directory sorting [E25] | Authorise the two-service fix, wait for a .NET 10 servicing release with the upstream fix and re-verify, or keep stores on the baseline. |
+| Halt: precompiled plugin binary compatibility [E16] | Accept recompilation, authorise a compatibility change, or keep affected deployments on the baseline. |
+| Sorting halt: missing keys no longer fail immediately [E12] | Seek approval to restore immediate rejection. |
+| Sorting halt: prior cancellation can be ignored [E12] | Seek approval to honour cancellation before sorting. |
+| Sorting halt: higher allocations [E12] | Seek approval to reduce and remeasure allocations. |
+| Halt: SQL Server certificate pin enforcement [E26] | Verify configured database and cache pins match the server certificate and are readable. Correct stale pins without weakening validation; verify Windows deployments using managed connections separately. |
+| Halt: Windows interactive Entra broker [E26] | Choose the authentication mode and verify sign-in on a representative Windows host under the deployed account and policies. |
+| Halt: Newtonsoft JSON input at the error limit [E27] | Accept the security fix or keep affected deployments on the baseline; any compatibility change would need separate approval. |
+| Halt: outbound failure logging changed [E27] | Decide whether to authorise a logging filter; it is outside this plan and would also remove request-start and request-end records. |
+| Halt: characterisation test needs SQLite [E11] | Decide whether to authorise a database-independent fixture. |
+| Coverage gap: characterisation test cannot detect an ignored sort key [E11] | Seek approval for a supplemental test with a key that changes the order. |
+| Ordering scan discrepancy: six baseline hits, four delivered rather than three [E10] | Keep the authorised test; it accounts for the fourth hit. |
+| Criterion 2 not met: new warning categories [E14] | Separate clean-up; changing action-context use affects public constructors. |
+| Criterion 3 not met: retained Npgsql pin [E8] | Evaluate the untested Npgsql 10 separately. |
+| Criterion 4 not met: incomplete plugin dependency folders [E15] | Decide whether to authorise a packaging change, then repeat the dependency check. |
+| Criteria 5 and 6 not met: the home-page title lacks the installed store name [E18][E19] | Decide whether to accept the criteria as not met; no title change is in scope. |
+| Unverified: R7 container base-image provenance [E19] | Capture both base-image manifests in a fresh build and verify that image at runtime. |
+| Provider comparison not identical [E17][E21] | Record the review-count difference as pre-existing; any future identical-count check needs a controlled dataset. |
+| Startup diagnostics now disclose the rejected typed value [E27] | Accept the diagnostic change and keep secrets out of typed settings. |
+| Unverified: third-party source contracts [E16] | Build representative third-party plugins against the migrated host. |
+| Unverified: metadata outside the compared signatures [E16] | Extend the metadata comparison to the omitted categories. |
+| Unverified: database upgrades from older versions [E17] | Test migration of a database from 4.80. |
+| Unverified: indexes, constraints and defaults [E17] | Compare full schema definitions on all three providers. |
+| Unverified: query results beyond the exercised requests [E17] | Compare representative additional queries on all three providers. |
+| Unverified: four plugin integrations — Avalara, Azure Blob, Brevo and Google Authenticator [E18] | Exercise each integration with a sandbox account. |
+| Unverified: Facebook Graph v22.0 sign-in [E18][E27] | Complete sign-in and verify that the test app exchanges the token and reads the profile. |
+| Unverified: HarfBuzzSharp use on host and container [E18][E19] | Identify a workflow that uses HarfBuzzSharp and confirm the application loads it in both environments. |
+| Unverified: MySQL Compose with native AIO [E19] | Retry unchanged MySQL Compose on a host with spare native AIO capacity. |
+| Unverified: historical warning lines, restore assets and test commands [E3][E9][E13][E14] | Recover the original logs, assets and commands; later runs cannot verify them. |
+| Fixed-test and verification stages not run separately [E3][E11] | Run the stages separately and keep each stage’s commands and results. |
+| External-engine coverage in the suite (see Test equivalence) [E13] | Supply test connections to exercise the early-returning cases in a separate run. |
+| Original helper build output not retained [E5] | No replacement needed: the recorded revision reproduced the shipped helper. Retain future build outputs and checksums. |
+| Obsolete but working APIs [E20] | Plan migration with the warning clean-up. |
+| Opportunity: linq2db 6.6 or later can remove the need to pin C# 13 [E8] | Evaluate separately. |
+| Pruning helper can interpret build paths as shell input [E21] | Use trusted build paths; address argument handling in a separate hardening task. |
+| Pruning helper can delete files outside plugin folders [E21] | Use trusted build paths; verify that separate hardening confines deletion to plugin folders. |
+| Recovery links can reach Information logs [E29] | Restrict access to logs and address sensitive URL logging separately. |
+| Verbose logs can expose credentials and customer data [E29] | Never enable Debug or Trace logging in production. |
+| Failed-login activity can retain the attempted email address [E29] | Review access and retention in a separate privacy task. |
+| 6 container, 7 package, 8 build and test, 6 database, 5 Compose and installer, 7 helper and 1 admin items predate this migration [E21] | Record only for this migration; track separate hardening, dependency and reliability work. |
+| 23 pre-existing integration, mail, cache, scheduling and plugin defects [E29] | Track separately from the platform upgrade. |
+| Amendments and reverted changes: none [E24] | None needed. |
+| Product description still names .NET 9 [E22] | Update separately. |
+| External build and hosting prerequisites; no repository pipeline [E23] | Use SDK 10.0.100+ (builds, Kudu), ASP.NET Core 10 Hosting Bundle (IIS), Docker with BuildKit (images), and the .NET 9 SDK only for baseline reproduction. Kudu needs Node.js on PATH and npm if KuduSync is not preconfigured. |
 
 ## Evidence Appendix
 
-Raw evidence (logs, TRX files, publish and install directories, response bodies, probe projects) was written to an evidence directory `E` outside the repository; each entry below holds the claim, the decisive values and the source location. Generated passwords, connection strings and cookies are redacted throughout. `BASE` is commit `641e9ab7a5cd85f715e3cb6c29ddb44c0b473c88`; the delivered tree is `BASE` plus the commits of this migration and this report.
+Raw evidence (logs, TRX files, publish and install directories, response bodies, probe projects) was written to an evidence directory `E` outside the repository; each entry below holds the claim, the decisive values and the source location. Rows and entries labelled "remediation run" were measured after R7 by the post-report review pass, on the delivered snapshot (commit `1008bcdec3501e8930777892bcce4898bd986110`; that pass changed only this report), with raw output in a second evidence directory `X` outside the repository; they never replace an R7 verdict source unless the entry says so. Generated passwords, connection strings and cookies are redacted throughout. `BASE` is commit `641e9ab7a5cd85f715e3cb6c29ddb44c0b473c88` and is not a Git ref: runnable commands below assume `BASE=641e9ab7a5cd85f715e3cb6c29ddb44c0b473c88` is set in the shell and use `"$BASE"`. The delivered tree is `BASE` plus the commits of this migration and this report.
 
 ### E1 Coverage matrix and verdicts
 
-Claim: all 24 coverage items carry a verdict with evidence; 5 of the 7 success criteria are met as the prompt words them. Source: the entries cited per row, all from the final run (R7).
+Claim: all 24 coverage items carry a verdict with evidence; 2 of the 7 success criteria are met as the prompt words them. Source: R7 and the entries cited per row; separately labelled remediation measurements supply the SC4 dependency check and the halts in E25–E27.
 
 | Item | Verdict | Evidence |
 | --- | --- | --- |
 | SC1 Test equivalence | Met | E13 |
 | SC2 Build: 2a zero errors; 2b no new warning categories | Not met: 2a met, 2b not met (five new categories) | E14 |
 | SC3 Leftover references: 3a every match justified; 3b no 9.0.x framework or package reference | Not met: 3a met, 3b not met (Npgsql 9.0.3) | E22, E8 |
-| SC4 Publish | Met; one shared dependency now comes from the ASP.NET Core 10 shared framework, as explained | E15 |
-| SC5 End-to-end startup | Met; title check applied to the store's configured titles (E3) | E18 |
-| SC6 Container | Met | E19 |
+| SC4 Publish | Not met: all five copy-local plugins lack a required runtime assembly (Pkcs) in their publish folders. Shared-framework availability does not satisfy the physical dependency requirement. | E15 |
+| SC5 End-to-end startup | Not met: the home-page title lacks the installed store's name. Installation, restart, plugin, admin, warnings and other page checks passed. | E18, E3 |
+| SC6 Container | Not met: the home-page title lacks the installed store's name and R7 lacks build-linked base-image digests. Build, library, install and runtime checks passed. | E19 |
 | SC7 Package report equals the diff | Met | E7 |
-| B1 Plugin API, routes, controller actions, view-model contracts | Not met at binary level: source contracts kept, one compiled signature changed (halt) | E16 |
-| B2 Database behaviour on SQL Server, MySQL, PostgreSQL | Met within the exercised scope; remaining areas unverified | E17 |
-| B3 Configuration files and their meaning (appsettings, web.config, InProcess hosting, GC settings) | Met | E15, E24 |
+| B1 Plugin API, routes, controller actions, view-model contracts | Not met at binary level: one enumerated signature changed (halt). Source evidence covers unchanged declarations and bundled-plugin use, not every third-party source contract. | E16 |
+| B2 Database behaviour on SQL Server, MySQL, PostgreSQL | Not met as worded: column shapes, plugin sets, page checks and selected catalog results match; random ProductReview counts differ on BASE too (pre-existing). A mismatched SQL Server certificate pin now fails (halt); remaining areas unverified. | E17, E21, E26 |
+| B3 Configuration files and their meaning (appsettings, web.config, InProcess hosting, GC settings) | Not met for affected configurations: configured SQL Server certificate pins are now enforced; interactive Windows Entra sign-in with the built-in ID moves to the broker (halts). Files unchanged; other settings keep their meaning; startup conversion errors now name the value. | E15, E24, E26, E27 |
 | B4 Razor runtime compilation | Met | E18 |
-| B5 Plugin output layout, pruning, discovery and loading | Met | E15, E18 |
-| B6 Docker image behaviour | Met | E19 |
-| K1 Observable behaviour unchanged | Not met: one error-handling edge case changed (halt); all measured behaviour unchanged | E12, E13, E17 |
+| B5 Plugin output layout, pruning, discovery and loading | Not met for dependency completeness; layout, pruning and bundled-plugin loading verified. | E15, E18 |
+| B6 Docker image behaviour | Unverified in full: entrypoint, port settings and checked libraries verified; SC6 not met. | E19 |
+| K1 Observable behaviour unchanged | Not met: cold-cache directory, address and checkout failures; sorting errors, cancellation and allocations; SQL pins and Windows Entra sign-in; JSON stops at the error limit; failed-request logging (halts). Startup diagnostics and Facebook API version changed. Other results: SC1 and B2. | E12, E13, E17, E25, E26, E27 |
 | K2 No public signature, namespace or view-model change | Not met at binary level: one return type's defining assembly changed; C# declarations unchanged | E16 |
 | K3 No new endpoints, functions or contracts | Met | E24 |
 | K4 No new dependency, re-versioning only, one shared 10.0.x patch | Met | E7 |
 | K5 Minimum forced source changes; no refactoring, formatting-only edits or new language features | Met | E6, E24 |
 | K6 Upgrade scripts, migrations, localization and data files untouched; identity and plugin metadata unchanged | Met | E24 |
 | A1 All 27 plugins and the helper declare net9.0 explicitly | True | E4 |
-| A2 No project uses an API removed in .NET 10 | True as posed; three binding or behaviour changes and one binary change still reach the code | E10, E16 |
-| A3 Npgsql 10.x available and compatible; other third-party packages unchanged | Partly false: Npgsql 10.x is listed but untested; three packages had to move | E8 |
-| A4 Helper output rebuildable from source | True; byte identity with the originally copied build output not re-provable | E5 |
+| A2 No project uses an API removed in .NET 10 | True as posed; binding, binary and package behaviour changes still reach the code. | E10, E16, E25, E26, E27 |
+| A3 Npgsql 10.x available and compatible; other third-party packages unchanged | Partly false: Npgsql 10.x is listed but untested. Two third-party packages changed (Azure.Identity, Microsoft.Data.SqlClient), plus one legacy System package (System.Linq.Async). | E7, E8 |
+| A4 Helper output rebuildable from source | True; a clean build from the revision embedded in the helper reproduced the committed DLL byte for byte. The original build output was not retained. | E5 |
 | A5 Plugins with supported version 4.90 keep loading | Partly false: bundled plugins load; .NET 9-compiled plugins calling the sorting helper fail | E16, E18 |
 
-Constraint rows of the plan mapped to K items: observable behaviour → K1; public signatures and namespaces → K2; no new endpoints or contracts → K3; no new dependency and the one-patch check → K4; minimum forced changes and the files-changed rule → K5; untouched scripts, migrations, data, settings meaning, application identity and plugin metadata → K6.
+Constraint rows of the plan mapped to K items: observable behaviour → K1; public signatures and namespaces → K2; no new endpoints or contracts → K3; no new dependency and the one-patch check → K4; minimum forced changes and the files-changed rule → K5; untouched scripts, migrations and data, application identity and plugin metadata → K6. The settings-meaning part of the K6 constraint is not met for the certificate-pin and Windows sign-in cases recorded in B3.
 
 ### E2 Version set and toolchain
 
-Claim: the version set re-derived before the run equals the planning values, and each step ran on the intended SDK and runtime. Source: `E/r0-versionset.txt`, `E/r1-sdk.txt`, `E/r7-steps.txt`, `E/diag-*.host*.txt`, `E/cmp/*/result.json`, `E/sc6/run/result.json`.
+Claim: the version set re-derived before the run equals the planning values, and the table distinguishes measured stages from checks not run separately. Source: `E/r0-versionset.txt`, `E/r1-sdk.txt`, `E/r7-steps.txt`, `E/diag-*.host*.txt`, `E/cmp/*/result.json`, `E/sc6/run/result.json`.
 
 | Value | Result | How derived |
 | --- | --- | --- |
@@ -148,8 +184,11 @@ Claim: the version set re-derived before the run equals the planning values, and
 | --- | --- | --- | --- |
 | R1 baseline (3 test runs, Release build, publish) | Exported `BASE` tree | 9.0.321 | Testhost 9.0.23 |
 | R2 characterisation test on .NET 9 | Exported tree plus the new test | 9.0.321 | Testhost 9.0.23 |
-| R3 pre-fix target, R4 broken target | Scratch trees derived from HEAD | 10.0.405 | Testhost 10.0.16 |
+| R3 pre-fix target, R4 broken target | Separate trees derived from HEAD | 10.0.405 | Testhost 10.0.16 |
+| R5 fixed-target test | Not run separately in the original sequence | — | — |
+| R6 verification | Not run separately; see E3 | — | — |
 | R7 final run (tests, build, publish) | Delivered checkout | 10.0.405 | Testhost 10.0.16 |
+| R5 check (remediation run; after R7) | Fresh HEAD archive | 10.0.405 (`X/w/G3/r5-sdk.txt`) | Testhost 10.0.16 (`X/w/G3/tests/diag-r5.host.*.txt`) |
 | Web hosts | Copies of each publish | — | Baseline Microsoft.NETCore.App and Microsoft.AspNetCore.App 9.0.23; target 10.0.16 (process memory maps) |
 | Container | Built image | SDK image `sdk:10.0-alpine` | Microsoft.NETCore.App and Microsoft.AspNetCore.App 10.0.16 |
 
@@ -160,11 +199,13 @@ Claim: these departures from the plan's run procedure and these plan-level confl
 | Item | Decision and reason |
 | --- | --- |
 | Baseline tree | R1 and R2 ran in an export of `BASE` (`git archive`), because the checkout already held the migration commits when this report was produced; the export is byte-identical to `BASE` |
-| R3, R4, R5 | R3 and R4 ran in scratch trees built from HEAD by reverting the listed fixes; the R5 state equals the delivered checkout, measured in R7 |
-| R6 and R7 | Merged into one final run: no file changed after it except this report, so every verdict comes from that run and no result is reused |
+| R3 and R4 | Ran in separate trees derived from HEAD by reverting the listed fixes. |
+| R5 fixed-target test | Not run separately in the original sequence; the fixed target was measured in R7. The later single-test remediation run is recorded separately in E11. |
+| R6 verification | Not run separately; merged into R7. The scheduled three SC1 runs, SC1–SC6 verification, metadata comparison and binary probe, and provider comparison have R7 evidence only for the fixed target. |
+| R7 final run | R7 alone decides SC1 under AAP 0.8.4, so the missing separate R6 runs do not alter its verdict. There are no R6 provider measurements to reuse under AAP 0.8.10. |
 | Provider comparison | Measured in R7 for all three providers; the SQL Server target installation is also the SC5 installation |
-| Home-page title check | The store name ("Your store name") appears in neither runtime's home-page title; the title equals the store's default title plus home-page title on both, and the name appears in the page header, so those were checked |
-| Warning counting | MSBuild node prefixes and project-context suffixes were stripped before de-duplication, so one NU1510 emitted at solution and project level counts once |
+| Home-page title check | The plan requires the installed store name in the title. Neither runtime shows it there; configured titles and the page header are partial evidence only. SC5 and SC6 are not met. |
+| Warning counting | E14 uses the AAP full-line rule for the remediation run: only identical lines count once, with counts by code and project. The R7 normalized count is kept separately. |
 | Warnings versus SC2b (plan decision D1) | Warnings kept visible; SC2b reported literally as not met |
 | Npgsql versus SC3b | Npgsql 9.0.3 kept under the third-party rule; SC3b reported literally as not met |
 | Plugin project references | The prompt says all 27 plugins reference the web project; the repository has 13 referencing it, 13 the web framework and 1 the services library; the repository governs and no reference changed |
@@ -172,7 +213,7 @@ Claim: these departures from the plan's run procedure and these plan-level confl
 
 ### E4 Platform edits
 
-Claim: every platform identifier moved, with no .NET 9 framework declaration left. Source: `git diff BASE`; selector `git grep -l -E "<TargetFramework>net9\.0</TargetFramework>" -- '*.csproj' '*.props' '*.proj' '*.targets'`.
+Claim: every platform identifier moved, with no .NET 9 framework declaration left. Source: `git diff "$BASE"`; selector `git grep -l -E "<TargetFramework>net9\.0</TargetFramework>" -- '*.csproj' '*.props' '*.proj' '*.targets'`.
 
 | Item | Before | After | Location |
 | --- | --- | --- | --- |
@@ -188,7 +229,7 @@ Assumption A1: the selector returned 30 files at `BASE`; after the migration it 
 
 ### E5 Helper rebuild proof
 
-Claim: the committed helper is the .NET 10 Debug build of the unchanged source and runs in every build. Source: metadata reader run outside the repository on the committed and original files; `E/helper-sha.txt`, `E/helper-cmp.txt`; detailed build logs `E/build-detailed-r1.log`, `E/build-detailed-r7.log`.
+Claim: the committed helper is reproduced byte-for-byte by a .NET 10 Debug build of its unchanged source at the recorded source revision. Source: `src/Build/ClearPluginAssemblies.dll`, metadata readout `X/w/G7/metadata.log`, revision check `X/w/G7/origin-check.log`, rebuild and digest records `X/helper/build-a26ab924.log`, `X/helper/sha-a26ab924.txt`, `X/w/G7/build-a26ab924d4.log` and `X/w/G7/compare-a26ab924d4.txt`.
 
 | Property | Original (`BASE`) | Committed |
 | --- | --- | --- |
@@ -198,7 +239,36 @@ Claim: the committed helper is the .NET 10 Debug build of the unchanged source a
 | Referenced runtime assemblies | System.Runtime, System.Collections, System.Linq 9.0.0.0 | Same names at 10.0.0.0 |
 | Size; SHA-256 | 8,704 bytes; `a73bd126…cb09a` | 8,192 bytes; `443072aa…13bcd` |
 
-The build output originally copied was deleted with the helper's build folders, so SHA-256 equality with it cannot be re-proven. A fresh rebuild with the plan's command (Debug, PathMap to `.`, SDK 10.0.405, 0 warnings) produced the same size and differs in 148 bytes, all inside the deterministic identity fields: PE timestamp (offsets 137–140), module version ID (4481–4496) and the debug-directory GUID and PDB checksum (about 5291–5354). Every R1 and R7 solution build ran target NopClear 28 times (host plus 27 plugins), each `Exec` finished, with no MSB3073 and exit code 0.
+The DLL's `AssemblyInformationalVersionAttribute` is `1.0.0+a26ab924d4df99b55b9fa2275669492deb69c9a5`. That commit is an ancestor of the delivered revision; it pins SDK 10.0.100 in `global.json` and the helper project targets `net10.0`. In the remediation run, the following command ran from a clean checkout of that commit on SDK 10.0.405, exiting 0 with 0 warnings and 0 errors:
+
+```bash
+DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 CI=true MSBUILDDISABLENODEREUSE=1 \
+  dotnet build src/Build/src/ClearPluginAssemblies/ClearPluginAssemblies.csproj -c Debug \
+  "-p:PathMap=$PWD/src/Build/src/ClearPluginAssemblies=." -nodeReuse:false
+```
+
+| DLL | SHA-256 |
+| --- | --- |
+| Committed `src/Build/ClearPluginAssemblies.dll` | `443072aa751c2b30d9f31b0feeca1274f4a5d362b369b5d3015e66fcd8e13bcd` |
+| Rebuilt `src/Build/src/ClearPluginAssemblies/bin/Debug/net10.0/ClearPluginAssemblies.dll` | `443072aa751c2b30d9f31b0feeca1274f4a5d362b369b5d3015e66fcd8e13bcd` |
+
+`cmp` found no differences. The originally copied build output was not retained; the clean rebuild from the embedded revision reproduces the committed bytes.
+
+A separate remediation rebuild from the delivered revision `1008bcdec3501e8930777892bcce4898bd986110` used the same command and SDK, exiting 0 with 0 warnings and 0 errors. Both DLLs are 8,192 bytes. The later revision embeds a different commit ID even though the tracked helper build inputs are unchanged. `cmp -l` against the committed DLL found exactly 148 different bytes (`X/w/G7/build-1008bcdec3.log`, `X/w/G7/cmp-1008bcdec3.txt`, `X/w/G7/fields-1008bcdec3.txt`).
+
+| Field | Differing byte positions (1-based) | Count |
+| --- | --- | --- |
+| COFF `TimeDateStamp` (deterministic PE hash) | 137–140 | 4 |
+| Module version ID | 4481–4496 | 16 |
+| Managed `AssemblyInformationalVersion` commit ID | 5291–5294, 5296–5318, 5320–5330 | 38 |
+| CodeView debug entry timestamp | 5353–5356 | 4 |
+| CodeView RSDS GUID | 5437–5452 | 16 |
+| PDB SHA-256 checksum | 5510–5541 | 32 |
+| Win32 `ProductVersion` commit ID (UTF-16LE) | Every second byte from 6545 through 6623, excluding 6553 and 6601 | 38 |
+
+The CodeView age and relative PDB path are unchanged. All 148 changed bytes belong to version or build identity metadata. The earlier 148-byte comparison file is unavailable and its rebuild revision was not recorded, so this measured comparison supersedes the earlier classification.
+
+The R1 and R7 records show 28 successful `NopClear` executions per solution build (host plus 27 plugins), no MSB3073 and exit code 0. The paired remediation Release builds independently show the same: 28 completed `Exec` tasks and no MSB3073 per build (`X/out-t9/build-detailed.log`, `X/out-t10/build-detailed.log`, `X/out-t9/steps.txt`, `X/out-t10/steps.txt`). Task success and physical pruning are separate checks (E15).
 
 ### E6 Byte fidelity
 
@@ -213,7 +283,7 @@ Claim: every edited text file equals its `BASE` bytes with only the allow-listed
 
 ### E7 Package changes (SC7)
 
-Claim: exactly ten `PackageReference` versions changed, each pairing a removed and an added line for the same package in the same project; none was added or removed. Source: `git diff --cached BASE -U0 -- '*.csproj'`, paired per file by `Include` (`E/sc7-pre.txt`, `E/sc7-post.txt`).
+Claim: exactly ten `PackageReference` versions changed, each pairing a removed and an added line for the same package in the same project; none was added or removed. Source: `git diff --cached "$BASE" -U0 -- '*.csproj'`, paired per file by `Include` (`E/sc7-pre.txt`, `E/sc7-post.txt`).
 
 | Project | Package | Old | New | Reason |
 | --- | --- | --- | --- | --- |
@@ -236,26 +306,210 @@ Claim: the packages that needed a decision keep their versions for the stated re
 
 | Package | Version | Decision |
 | --- | --- | --- |
-| Npgsql | 9.0.3 | Kept: its net8.0 assets resolve for net10.0; build, suite and the PostgreSQL comparison pass. 10.0.x releases are listed on nuget.org but were not restored or tested. Causes SC3b not met |
+| Npgsql | 9.0.3 | Kept: net8.0 assets resolve for net10.0; build and suite pass. PostgreSQL matched except for the random product-review count (E17). 10.0.x releases are listed but were not restored or tested. SC3b not met. |
 | linq2db | 5.4.1 | Kept: with C# 13 it restores, builds and passes. Opportunity: 6.6.0 adds translation of the C# 14 binding, which would allow removing the C# 13 setting (not done) |
-| System.Net.NameResolution | 4.3.0 | Kept: the framework supplies it, so restore warns NU1510; not a failure |
+| System.Net.NameResolution | 4.3.0 | Kept: the framework already supplies it on both runtimes. The .NET 10 SDK now reports NU1510; not a failure. |
 | FluentAssertions | 7.2.0 | Kept below 8.0.0, which changed licence |
 | System.IO.FileSystem.AccessControl 5.0.0, System.ServiceModel.Http 8.1.2 | Unchanged | Legacy-pinned; no restore or build failure |
 | 28 other third-party and 4 other test packages | Unchanged | No failure on net10.0 |
 
 ### E9 Restore-graph comparison
 
-Claim: beneath the direct references the resolved graph changed as listed; transitive versions get no edit. Source: `libraries` of `obj/project.assets.json` for Nop.Web and the 27 plugins, R1 copies versus R7 copies (`E/assets-r1/`, `E/assets-r7/`, `E/assets-compare.txt`).
+Claim: the tuple inventory comes from fresh remediation restores of `BASE` (SDK 9.0.321) and the delivered snapshot (SDK 10.0.405). The original R1 and R7 asset copies are unavailable to this pass, so their tuple-level comparison cannot be verified. Only the aggregate totals (3 added, 27 re-versioned, 123 removed) agree with the reported R1-to-R7 figures. Source: `python3 X/w/G2a/compare_assets.py X/out-t9/assets X/out-t10/assets` (output `X/w/G2a/restore-graph.txt`), comparing the `libraries` entries of `project.assets.json` for Nop.Web and all 27 plugins. Transitive versions get no manifest edit.
 
-| Change | Count | Packages (projects affected) |
-| --- | --- | --- |
-| Added | 3 | Microsoft.Identity.Client.Broker 4.84.2, Microsoft.Identity.Client.NativeInterop 0.20.6 (with Microsoft.Data.SqlClient 6.1.7); System.Interactive.Async 7.0.0 (with System.Linq.Async 7.0.0); all 28 |
-| Re-versioned | 27 | Including the 10.0.16 line and its Microsoft.Extensions dependencies; Azure.Core 1.47.3→1.50.0; Microsoft.Identity.Client 4.76.0→4.84.2; Microsoft.IdentityModel.Abstractions 7.7.1→8.14.0; System.Security.Cryptography.Pkcs 9.0.4→9.0.21; Microsoft.NETCore.Platforms 5.0.0→3.1.0 |
-| Removed | 123 | 80 in all 28 projects (framework-supplied System and runtime packages pruned by the .NET 10 SDK, e.g. System.Text.Json 9.0.5, Microsoft.CSharp 4.7.0); 19 only in Nop.Web (17 Microsoft.Extensions packages, System.Diagnostics.EventLog, System.Security.Cryptography.Xml); 23 only in the Brevo plugin; 1 only in Avalara |
+| Change | Reported R1 → R7 | Remediation run | Project occurrences (remediation) |
+| --- | --- | --- | --- |
+| Added | 3 | 3 version tuples (3 package IDs) | 84 |
+| Re-versioned | 27 | 27 version tuples (27 package IDs) | 722 |
+| Removed | 123 | 123 version tuples (122 package IDs) | 2,283 |
+
+Each row below groups one package ID and old/new version pair across the affected projects. The remediation run found 123 removal tuples: 80 in all 28 projects, 19 in Nop.Web only, 23 in Brevo only and 1 in Avalara only. Brevo and Avalara dropped different versions of `System.Net.Http`, so there are 122 distinct package IDs in the removal rows. `project` entries are unchanged and excluded. “All 28” means Nop.Web plus all 27 plugins; “all 27 plugins” excludes Nop.Web. `—` means the package is absent on that side in the named projects.
+
+**Added (remediation run)**
+
+| Package | BASE version | Target version | Projects |
+| --- | --- | --- | --- |
+| Microsoft.Identity.Client.Broker | — | 4.84.2 | all 28 |
+| Microsoft.Identity.Client.NativeInterop | — | 0.20.6 | all 28 |
+| System.Interactive.Async | — | 7.0.0 | all 28 |
+
+**Re-versioned (remediation run)**
+
+| Package | BASE version | Target version | Projects |
+| --- | --- | --- | --- |
+| Azure.Core | 1.47.3 | 1.50.0 | all 28 |
+| Azure.Identity | 1.16.0 | 1.17.1 | all 28 |
+| Microsoft.AspNetCore.Authentication.Facebook | 9.0.9 | 10.0.16 | Nop.Plugin.ExternalAuth.Facebook |
+| Microsoft.AspNetCore.JsonPatch | 9.0.9 | 10.0.16 | all 28 |
+| Microsoft.AspNetCore.Mvc.NewtonsoftJson | 9.0.9 | 10.0.16 | all 28 |
+| Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation | 9.0.9 | 10.0.16 | all 28 |
+| Microsoft.Data.SqlClient | 6.1.1 | 6.1.7 | all 28 |
+| Microsoft.Data.SqlClient.SNI.runtime | 6.0.2 | 6.0.3 | all 28 |
+| Microsoft.Extensions.Caching.Abstractions | 9.0.9 | 10.0.16 | all 27 plugins |
+| Microsoft.Extensions.Caching.Memory | 9.0.4 | 9.0.11 | all 27 plugins |
+| Microsoft.Extensions.Caching.SqlServer | 9.0.9 | 10.0.16 | all 28 |
+| Microsoft.Extensions.Caching.StackExchangeRedis | 9.0.9 | 10.0.16 | all 28 |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 9.0.9 | 10.0.16 | all 27 plugins |
+| Microsoft.Extensions.DependencyModel | 9.0.9 | 10.0.16 | all 28 |
+| Microsoft.Extensions.Logging.Abstractions | 9.0.9 | 10.0.16 | all 27 plugins |
+| Microsoft.Extensions.Options | 9.0.9 | 10.0.16 | all 27 plugins |
+| Microsoft.Extensions.Primitives | 9.0.9 | 10.0.16 | all 27 plugins |
+| Microsoft.Identity.Client | 4.76.0 | 4.84.2 | all 28 |
+| Microsoft.Identity.Client.Extensions.Msal | 4.76.0 | 4.78.0 | all 28 |
+| Microsoft.IdentityModel.Abstractions | 7.7.1 | 8.14.0 | all 28 |
+| Microsoft.NETCore.Platforms | 5.0.0 | 3.1.0 | all 28 |
+| System.ClientModel | 1.6.1 | 1.8.0 | all 28 |
+| System.Configuration.ConfigurationManager | 9.0.9 | 10.0.16 | all 28 |
+| System.Diagnostics.EventLog | 9.0.9 | 10.0.16 | all 27 plugins |
+| System.Linq.Async | 6.0.3 | 7.0.0 | all 28 |
+| System.Security.Cryptography.Pkcs | 9.0.4 | 9.0.21 | all 28 |
+| System.Security.Cryptography.ProtectedData | 9.0.9 | 10.0.16 | all 28 |
+
+**Removed (remediation run)**
+
+| Package | BASE version | Target version | Projects |
+| --- | --- | --- | --- |
+| Microsoft.Bcl.Cryptography | 9.0.4 | — | all 28 |
+| Microsoft.CSharp | 4.7.0 | — | all 28 |
+| Microsoft.Extensions.Caching.Abstractions | 9.0.9 | — | Nop.Web |
+| Microsoft.Extensions.Caching.Memory | 9.0.4 | — | Nop.Web |
+| Microsoft.Extensions.Configuration | 3.1.0 | — | Nop.Web |
+| Microsoft.Extensions.Configuration.Abstractions | 9.0.2 | — | Nop.Web |
+| Microsoft.Extensions.Configuration.FileExtensions | 3.1.0 | — | Nop.Web |
+| Microsoft.Extensions.Configuration.Json | 3.1.0 | — | Nop.Web |
+| Microsoft.Extensions.DependencyInjection | 9.0.3 | — | Nop.Web |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 9.0.9 | — | Nop.Web |
+| Microsoft.Extensions.FileProviders.Abstractions | 3.1.0 | — | Nop.Web |
+| Microsoft.Extensions.FileProviders.Physical | 3.1.0 | — | Nop.Web |
+| Microsoft.Extensions.FileSystemGlobbing | 3.1.0 | — | Nop.Web |
+| Microsoft.Extensions.Http | 5.0.0 | — | Nop.Web |
+| Microsoft.Extensions.Logging | 9.0.2 | — | Nop.Web |
+| Microsoft.Extensions.Logging.Abstractions | 9.0.9 | — | Nop.Web |
+| Microsoft.Extensions.ObjectPool | 8.0.10 | — | Nop.Web |
+| Microsoft.Extensions.Options | 9.0.9 | — | Nop.Web |
+| Microsoft.Extensions.Primitives | 9.0.9 | — | Nop.Web |
+| Microsoft.NETCore.Targets | 1.1.0 | — | all 28 |
+| Microsoft.Win32.Primitives | 4.0.1 | — | Nop.Plugin.Misc.Brevo |
+| runtime.debian.8-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.fedora.23-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.fedora.24-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.native.System | 4.3.0 | — | all 28 |
+| runtime.native.System.IO.Compression | 4.1.0 | — | Nop.Plugin.Misc.Brevo |
+| runtime.native.System.Net.Http | 4.3.0 | — | all 28 |
+| runtime.native.System.Security.Cryptography | 4.0.0 | — | Nop.Plugin.Misc.Brevo |
+| runtime.native.System.Security.Cryptography.Apple | 4.3.0 | — | all 28 |
+| runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.opensuse.13.2-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.opensuse.42.1-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.osx.10.10-x64.runtime.native.System.Security.Cryptography.Apple | 4.3.0 | — | all 28 |
+| runtime.osx.10.10-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.rhel.7-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.ubuntu.14.04-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.ubuntu.16.04-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| runtime.ubuntu.16.10-x64.runtime.native.System.Security.Cryptography.OpenSsl | 4.3.2 | — | all 28 |
+| System.AppContext | 4.1.0 | — | Nop.Plugin.Misc.Brevo |
+| System.Buffers | 4.0.0 | — | Nop.Plugin.Misc.Brevo |
+| System.Collections | 4.3.0 | — | all 28 |
+| System.Collections.Concurrent | 4.3.0 | — | all 28 |
+| System.Collections.Immutable | 5.0.0 | — | all 28 |
+| System.Collections.NonGeneric | 4.3.0 | — | all 28 |
+| System.Collections.Specialized | 4.3.0 | — | all 28 |
+| System.ComponentModel | 4.3.0 | — | all 28 |
+| System.ComponentModel.Primitives | 4.3.0 | — | all 28 |
+| System.ComponentModel.TypeConverter | 4.3.0 | — | all 28 |
+| System.Console | 4.0.0 | — | Nop.Plugin.Misc.Brevo |
+| System.Data.Common | 4.3.0 | — | all 28 |
+| System.Diagnostics.Debug | 4.3.0 | — | all 28 |
+| System.Diagnostics.DiagnosticSource | 8.0.1 | — | all 28 |
+| System.Diagnostics.EventLog | 9.0.9 | — | Nop.Web |
+| System.Diagnostics.Tools | 4.3.0 | — | all 28 |
+| System.Diagnostics.Tracing | 4.3.0 | — | all 28 |
+| System.Formats.Asn1 | 8.0.1 | — | all 28 |
+| System.Globalization | 4.3.0 | — | all 28 |
+| System.Globalization.Calendars | 4.3.0 | — | all 28 |
+| System.Globalization.Extensions | 4.3.0 | — | all 28 |
+| System.IO | 4.3.0 | — | all 28 |
+| System.IO.Compression | 4.1.0 | — | Nop.Plugin.Misc.Brevo |
+| System.IO.Compression.ZipFile | 4.0.1 | — | Nop.Plugin.Misc.Brevo |
+| System.IO.FileSystem | 4.3.0 | — | all 28 |
+| System.IO.FileSystem.Primitives | 4.3.0 | — | all 28 |
+| System.IO.Pipelines | 5.0.1 | — | all 28 |
+| System.Linq | 4.3.0 | — | all 28 |
+| System.Linq.Expressions | 4.1.0 | — | Nop.Plugin.Misc.Brevo |
+| System.Memory | 4.5.4 | — | all 28 |
+| System.Net.Http | 4.1.0 | — | Nop.Plugin.Misc.Brevo |
+| System.Net.Http | 4.3.2 | — | Nop.Plugin.Tax.Avalara |
+| System.Net.NameResolution | 4.3.0 | — | all 28 |
+| System.Net.Primitives | 4.3.0 | — | all 28 |
+| System.Net.Requests | 4.0.11 | — | Nop.Plugin.Misc.Brevo |
+| System.Net.Sockets | 4.1.0 | — | Nop.Plugin.Misc.Brevo |
+| System.Net.WebHeaderCollection | 4.0.1 | — | Nop.Plugin.Misc.Brevo |
+| System.ObjectModel | 4.0.12 | — | Nop.Plugin.Misc.Brevo |
+| System.Private.DataContractSerialization | 4.1.1 | — | Nop.Plugin.Misc.Brevo |
+| System.Reflection | 4.3.0 | — | all 28 |
+| System.Reflection.Emit | 4.0.1 | — | Nop.Plugin.Misc.Brevo |
+| System.Reflection.Emit.ILGeneration | 4.0.1 | — | Nop.Plugin.Misc.Brevo |
+| System.Reflection.Emit.Lightweight | 4.0.1 | — | Nop.Plugin.Misc.Brevo |
+| System.Reflection.Extensions | 4.3.0 | — | all 28 |
+| System.Reflection.Metadata | 5.0.0 | — | all 28 |
+| System.Reflection.Primitives | 4.3.0 | — | all 28 |
+| System.Reflection.TypeExtensions | 4.3.0 | — | all 28 |
+| System.Resources.ResourceManager | 4.3.0 | — | all 28 |
+| System.Runtime | 4.3.0 | — | all 28 |
+| System.Runtime.CompilerServices.Unsafe | 5.0.0 | — | all 28 |
+| System.Runtime.Extensions | 4.3.0 | — | all 28 |
+| System.Runtime.Handles | 4.3.0 | — | all 28 |
+| System.Runtime.InteropServices | 4.3.0 | — | all 28 |
+| System.Runtime.InteropServices.RuntimeInformation | 4.0.0 | — | Nop.Plugin.Misc.Brevo |
+| System.Runtime.Numerics | 4.3.0 | — | all 28 |
+| System.Runtime.Serialization.Primitives | 4.1.1 | — | Nop.Plugin.Misc.Brevo |
+| System.Runtime.Serialization.Xml | 4.1.1 | — | Nop.Plugin.Misc.Brevo |
+| System.Security.AccessControl | 5.0.0 | — | all 28 |
+| System.Security.Claims | 4.3.0 | — | all 28 |
+| System.Security.Cryptography.Algorithms | 4.3.0 | — | all 28 |
+| System.Security.Cryptography.Cng | 4.3.0 | — | all 28 |
+| System.Security.Cryptography.Csp | 4.3.0 | — | all 28 |
+| System.Security.Cryptography.Encoding | 4.3.0 | — | all 28 |
+| System.Security.Cryptography.OpenSsl | 4.3.0 | — | all 28 |
+| System.Security.Cryptography.Primitives | 4.3.0 | — | all 28 |
+| System.Security.Cryptography.X509Certificates | 4.3.2 | — | all 28 |
+| System.Security.Cryptography.Xml | 8.0.2 | — | Nop.Web |
+| System.Security.Principal | 4.3.0 | — | all 28 |
+| System.Security.Principal.Windows | 5.0.0 | — | all 28 |
+| System.Text.Encoding | 4.3.0 | — | all 28 |
+| System.Text.Encoding.CodePages | 4.7.0 | — | all 28 |
+| System.Text.Encoding.Extensions | 4.3.0 | — | all 28 |
+| System.Text.Json | 9.0.5 | — | all 28 |
+| System.Text.RegularExpressions | 4.3.0 | — | all 28 |
+| System.Threading | 4.3.0 | — | all 28 |
+| System.Threading.Tasks | 4.3.0 | — | all 28 |
+| System.Threading.Tasks.Extensions | 4.5.4 | — | all 28 |
+| System.Threading.Timer | 4.0.1 | — | Nop.Plugin.Misc.Brevo |
+| System.ValueTuple | 4.5.0 | — | all 28 |
+| System.Xml.ReaderWriter | 4.3.0 | — | all 28 |
+| System.Xml.XDocument | 4.3.0 | — | all 28 |
+| System.Xml.XmlDocument | 4.3.0 | — | all 28 |
+| System.Xml.XmlSerializer | 4.0.11 | — | Nop.Plugin.Misc.Brevo |
+| System.Xml.XPath | 4.3.0 | — | all 28 |
+| System.Xml.XPath.XDocument | 4.3.0 | — | all 28 |
+
+**Standalone restore diagnostics (remediation run)**
+
+`dotnet restore src/NopCommerce.sln -nodeReuse:false -v:n` exited 0 on `BASE` (SDK 9.0.321, `X/out-t9/restore.log`, `X/out-t9/steps.txt`) and 0 on the delivered snapshot `1008bcdec3501e8930777892bcce4898bd986110` (SDK 10.0.405, `X/out-t10/restore.log`, `X/out-t10/steps.txt`). Counts are distinct full diagnostic lines / total log occurrences (`X/w/G2a/restore-diagnostics.txt`); `—` means no project named.
+
+| Code | BASE distinct / total | BASE project | Target distinct / total | Target project |
+| --- | --- | --- | --- | --- |
+| NU1605 | 0 / 0 | — | 0 / 0 | — |
+| NU1202 | 0 / 0 | — | 0 / 0 | — |
+| NU1701 | 0 / 0 | — | 0 / 0 | — |
+| NU1102 | 0 / 0 | — | 0 / 0 | — |
+| NU1510 | 0 / 0 | — | 2 / 2 | `Nop.Data.csproj` |
+
+The target log reports one NU1510 warning for the existing `System.Net.NameResolution` reference (E8). Lines 273 and 331 contain the warning and its summary repeat; the prefixes differ, so they count as two full lines.
 
 ### E10 Forced code changes and pinned tests
 
-Claim: each fix answers one .NET 10 failure class, shown by tests passing in R1 and failing in R3. Source: `E/tests/r1-*.trx`, `E/tests/r3.trx`, `E/r3-failed.txt`; fixes at `src/Directory.Build.props:7-8`, `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs:198-199`, `src/Libraries/Nop.Services/Directory/CountryService.cs:92-93`, `src/Libraries/Nop.Services/Directory/StateProvinceService.cs:125-126`, `src/Tests/Nop.Tests/SqLiteNopDataProvider.cs:220-221,311-312`.
+Claim: the allow-listed changes address the binding, query-translation and SQLite literal failures observed in the staged tests. Those results do not establish unchanged sorting behaviour or binary compatibility (E12, E16, E25). Source: `E/tests/r1-*.trx`, `E/tests/r3.trx`, `E/r3-failed.txt`; fixes at `src/Directory.Build.props:7-8`, `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs:198-199`, `src/Libraries/Nop.Services/Directory/CountryService.cs:92-93`, `src/Libraries/Nop.Services/Directory/StateProvinceService.cs:125-126`, `src/Tests/Nop.Tests/SqLiteNopDataProvider.cs:220-221,311-312`.
 
 R3 (target framework, SDK and packages without the fixes): 1,061 cases, 1,018 passed, 35 failed, 8 not executed. Every failing case except the new test passed in all three R1 runs.
 
@@ -265,7 +519,21 @@ R3 (target framework, SDK and packages without the fixes): 1,061 cases, 1,018 pa
 | F2 | 18 | AddressServiceTests.CanFormatAddressAsync; ExportManagerTests.CanExportCustomersToXlsx; LocalizationServiceTests.AddOrUpdateLocaleResourceShouldApdateAllResorcesIfLangIdIsNull; LocalizationServiceTests.AddOrUpdateLocaleResourceShouldIgnoreKeyCase; LocalizationServiceTests.AddOrUpdateLocaleResourceShouldNotIgnoreValueCase; LocalizationServiceTests.AddOrUpdateLocaleResourceShouldSkipAlreadyExistsResources; LocalizationServiceTests.CanAddOrUpdateLocaleResource; LocalizationServiceTests.CanDeleteLocaleResources; LocalizationServiceTests.DeleteLocaleResourcesShuoldIgnoreCase; OrderTotalCalculationServiceTests.CanGetShoppingCartSubtotalDiscountExcludingAndIncludingTax; OrderTotalCalculationServiceTests.CanGetShoppingCartSubtotalDiscountExcludingTax; OrderTotalCalculationServiceTests.CanGetShoppingCartSubtotalDiscountIncludingTax; OrderTotalCalculationServiceTests.CanGetShoppingCartTotalDiscount; OrderTotalCalculationServiceTests.CanGetShoppingCartTotalWithShippingRequired; OrderTotalCalculationServiceTests.CanGetShoppingCartTotalWithoutShippingRequired; CheckoutModelFactoryTests.CanPreparePaymentMethodModel; CheckoutModelFactoryTests.PreparePaymentMethodModelShouldDependOnSettings; ShoppingCartModelFactoryTests.CanPrepareOrderTotalsModel |
 | F3 | 2 | NopDataProviderTests.CanGetTableIdentAsync(Unknown); NopDataProviderTests.CanSetTableIdent(Unknown) |
 
-F1: `MissingMethodException` (13) or an `AggregateException` wrapping it (1) for `System.Linq.AsyncEnumerableDeprecated.ThenByAwait`; fixed in the two directory services. F2: linq2db "`op_Implicit(...).Contains(...)` cannot be converted to SQL" in `LocalizationService`, `ProductService` and `VendorService` queries; fixed by `<LangVersion>13.0</LangVersion>`. F3: `no such column: "GdprConsent" - should this be a string literal in single-quotes?`; fixed in the test-only provider. The 35th failure is the new characterisation test (E11).
+F1: `MissingMethodException` (13) or an `AggregateException` wrapping it (1) for `System.Linq.AsyncEnumerableDeprecated.ThenByAwait`; the two directory services now bind the framework `ThenBy`, which clears these 14 failures, but that call fails at runtime when the localized name resolves asynchronously, as on a cold cache (halt, E25). F2: linq2db "`op_Implicit(...).Contains(...)` cannot be converted to SQL" in `LocalizationService`, `ProductService` and `VendorService` queries; fixed by `<LangVersion>13.0</LangVersion>`. F3: `no such column: "GdprConsent" - should this be a string literal in single-quotes?`; fixed in the test-only provider. The 35th failure is the new characterisation test (E11).
+
+**API scan Q1 (AAP §0.7.2; remediation run).** From the repository root, `git grep -n -P '\b(OrderBy|OrderByDescending|ThenBy|ThenByDescending)Await(WithCancellation)?\b' "$BASE" -- 'src/*.cs' 'src/*.cshtml'` returned 6 lines (`X/w/G4a/q1-base.txt`); the same command without `"$BASE"`, over the delivered tree, returned 4 (`X/w/G4a/q1-tree.txt`). Both exited 0.
+
+| Line | `BASE` | Delivered tree |
+| --- | --- | --- |
+| `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs:195`, wrapper declaration | Hit | Hit, retained unchanged |
+| `AsyncIEnumerableExtensions.cs:198`, package call inside the wrapper | Hit | No hit: line 199 calls the framework `OrderByDescending` |
+| `src/Libraries/Nop.Services/Directory/CountryService.cs:92`, package `ThenByAwait` | Hit | No hit: the framework `ThenBy` at line 93 (halt, E25) |
+| `src/Libraries/Nop.Services/Directory/StateProvinceService.cs:125`, package `ThenByAwait` | Hit | No hit: the framework `ThenBy` at line 126 (halt, E25) |
+| `src/Presentation/Nop.Web/Areas/Admin/Factories/ProductModelFactory.cs:1769`, wrapper call | Hit | Hit, retained unchanged |
+| `src/Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1247`, wrapper call | Hit | Hit, retained unchanged |
+| `src/Tests/Nop.Tests/Nop.Data.Tests/EntityRepositoryTests.cs:311`, wrapper call in `CanOrderByDescendingAwait` | No hit: the test is new | Hit: the allow-listed characterisation test (E11) |
+
+The literal result is 6 → 4: three retained production hits plus the allow-listed test hit, and no call into the package's ordering methods remains. The plan's Q1 disposition retains only the three production lines, an expected 6 → 3. This is recorded as a literal gate discrepancy (AAP §0.10.2), not reconciled by an edit: the test is unchanged, and no hit needs a further change.
 
 ### E11 Characterisation test
 
@@ -276,22 +544,93 @@ Claim: `CanOrderByDescendingAwait` in `src/Tests/Nop.Tests/Nop.Data.Tests/Entity
 | R2 | .NET 9 SDK, `BASE` plus the test | Passed (fixture 37 of 37) |
 | R3 | Target without any fix | Failed: `MissingMethodException` for `AsyncEnumerableDeprecated.OrderByDescendingAwait` |
 | R4 | Target with every fix except the wrapper line | Failed with the same exception; all 1,060 R1 cases kept their R1 outcomes |
-| R5, R7 | Delivered checkout | Passed in all three R7 runs |
+| R5 | Fixed target | Not run separately in the original sequence (E3). |
+| R6 | Verification | Not run separately; see E3 for the checks recorded only in R7. |
+| R7 | Delivered checkout | Passed in each of `E/tests/r7-1.trx`, `E/tests/r7-2.trx` and `E/tests/r7-3.trx`. |
+| R5 check (remediation run; after R7) | Fresh `git archive HEAD` tree of the delivered snapshot; SDK 10.0.405 and testhost 10.0.16 (E2) | Exit 0; only `CanOrderByDescendingAwait` ran: 1 passed, 0 failed (`X/w/G3/tests/r5-rem.trx`, `X/w/G3/r5-console.log`). |
 
-### E12 Sorting-helper edge case (halt)
+The R5 remediation run used this invocation from the archive root (`X/w/G3/r5-command.txt`):
 
-Claim: the fixed wrapper changes behaviour when `keySelector` is null. Source: probe console application built for net9.0 against the R1 `Nop.Data` and System.Linq.Async 6.0.3, and for net10.0 against the R7 `Nop.Data` and 7.0.0 (`E/probe/nullkey.txt`); line `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs:199`.
+```sh
+dotnet test src/Tests/Nop.Tests -nodeReuse:false \
+  --filter "FullyQualifiedName~Nop.Tests.Nop.Data.Tests.EntityRepositoryTests.CanOrderByDescendingAwait" \
+  --logger "trx;LogFileName=r5-rem.trx" --logger "console;verbosity=normal" \
+  --results-directory X/w/G3/tests --diag X/w/G3/tests/diag-r5.txt
+```
+
+**Halt: the characterisation test is not database-independent (AAP 0.8.5, 0.10.2).** Even when filtered to this test alone, its in-memory body runs inside `EntityRepositoryTests : BaseNopTest` (`src/Tests/Nop.Tests/Nop.Data.Tests/EntityRepositoryTests.cs:13,305-315`). The base static constructor selects the provider and calls `Init()`, which creates, initializes and seeds the SQLite database (`src/Tests/Nop.Tests/BaseNopTest.cs:108-127,161-163,567-571`; `src/Tests/Nop.Tests/TestDataProviderManager.cs:23-28`). Per-test teardown reads and updates Product 2, clears the cache and restores the provider selection (`EntityRepositoryTests.cs:25-41`). A setup failure can stop the test before it exercises the wrapper. The remediation console and testhost diagnostic confirm the isolated run, but do not log database setup or teardown; the lifecycle is established by the cited source.
+
+The requirement that the test need no database is unmet. No fix was attempted because only the specified test insertion is allow-listed; filtering the test does not bypass the fixture. Decide whether to authorize moving it to a database-independent fixture or class, or accept the SQLite dependency with the requirement still unmet. The recorded SC1 run outcomes are unchanged.
+
+**Compiled binding (remediation run).** A `System.Reflection.Metadata` reader (`X/w/G3/memberref/Program.cs`, `X/w/G3/memberref.log`) inspected `X/out-t10/testbin/Nop.Tests.dll`, the Debug assembly from the full-suite remediation run (E13). `CanOrderByDescendingAwait` (`0x0600056f`) identifies `<CanOrderByDescendingAwait>d__13` as its async state machine; `MoveNext` (`0x06000d44`) issues one call to the wrapper at `IL_0072`.
+
+| Metadata | Token | Decoded value |
+| --- | --- | --- |
+| MethodSpec | `0x2b0008be` | `<int,int>` instantiation of the MemberRef |
+| MemberRef | `0x0a000e99` | `OrderByDescendingAwait` |
+| Declaring TypeRef | `0x0100048e` | `System.Linq.AsyncIEnumerableExtensions` |
+| Resolution-scope AssemblyRef | `0x23000007` | `Nop.Data, Version=4.90.0.0` |
+
+**Mutation coverage gap.** The identity-key assertion detects the observed binding failure but cannot show that the wrapper uses the key. On `{ 2, 3, 1 }`, both the delivered wrapper and a selector-ignoring natural descending sort produced `3,2,1`. With a negated key, the wrapper produced `1,2,3` and the mutant still produced `3,2,1` (remediation run: `X/w/G3/mutation/Program.cs`, `X/w/G3/mutation.log`). The prescribed test is unchanged; a supplemental case with a key that changes the order would need authorization.
+
+### E12 Async sorting contracts (halt)
+
+Claim: the framework sort restores binding but changes null-key handling and pre-cancellation in the wrapper, and increases allocations when the wrapper or directory sorts are materialised. Source: `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs:195-200`; original null-key probe `E/probe/nullkey.txt` (R1 and R7 assemblies); remediation run `X/w/G4b/base.log`, `X/w/G4b/target.log` and `X/w/G4b/Program.cs`. From `X/w/G4b/`, run `bash run-probe.sh base` and `bash run-probe.sh target`. Both exited 0, using copies of the Release assemblies from `X/out-t9/rel/Nop.Data.dll` and `X/out-t10/rel/Nop.Data.dll` with SDKs 9.0.321 and 10.0.405 and System.Linq.Async 6.0.3 and 7.0.0, respectively.
 
 | Input | .NET 9.0.23 | .NET 10.0.16 |
 | --- | --- | --- |
 | Three items, null key selector | `ArgumentNullException` at the call | No exception at the call; `NullReferenceException` on enumeration |
 | Empty list, null key selector | `ArgumentNullException` at the call | No exception at the call or on enumeration |
 
-All repository callers (`ProductModelFactory`, `ShoppingCartController`, the new test) pass non-null lambdas. The AAP fixes this line's bytes and closes the allow-list, so the difference is recorded as a breaking-change halt, not fixed. Change that would be needed: an argument-null check in the wrapper body.
+Ix.NET [checks the caller's selector](https://github.com/dotnet/reactive/blob/ixnet-v6.0.3/Ix.NET/Source/System.Linq.Async/System/Linq/Operators/OrderedAsyncEnumerable.cs#L448-L456) when creating the sort. On the target, the framework checks the non-null adapter lambda, which dereferences the caller's selector only if an item reaches it. Both web callers and the test supply a non-null lambda.
+
+| Already-cancelled token, source `[2,3,1]` | BASE 9.0.23 | Target 10.0.16 |
+| --- | --- | --- |
+| `OrderByDescendingAwait` via `GetAsyncEnumerator(token)` | `OperationCanceledException`; 0 key calls | `3,2,1`; 3 key calls |
+| `OrderByDescendingAwait` via `WithCancellation(token)` | `OperationCanceledException`; 0 key calls | `3,2,1`; 3 key calls |
+| `OrderByDescendingAwait` via `ToListAsync(token)` | `OperationCanceledException`; 0 key calls | `3,2,1`; 3 key calls |
+| Controls: `SelectAwait` and `WhereAwait`, all three paths | `OperationCanceledException`; 0 callback calls each | `OperationCanceledException`; 0 callback calls each |
+
+Ix.NET [AsyncIterator](https://github.com/dotnet/reactive/blob/ixnet-v6.0.3/Ix.NET/Source/System.Linq.Async/System/Linq/AsyncIterator.cs#L31-L39) checks the token at enumeration. The framework's [sort iterator](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Linq.AsyncEnumerable/src/System/Linq/OrderBy.cs#L235-L265) passes the token through but does not check it; its [converted source](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Linq.AsyncEnumerable/src/System/Linq/ToAsyncEnumerable.cs#L23-L68) does not observe it and the wrapper ignores it in the key adapter. Neither web caller passes a token; the change reaches plugin callers that recompile and pass one (precompiled callers have the separate E16 break).
+
+Allocation probe: median allocated bytes measured with `GC.GetAllocatedBytesForCurrentThread()` over five runs after five warm-ups per size and path. Identical prebuilt inputs and synchronously completing keys kept all measured work on that thread. Both probes checked the sorted outputs. The directory chain used `OrderBy(DisplayOrder)` and an async secondary name key, through Ix.NET `ThenByAwait` or framework `ThenBy`; it did not model suspended lookups (E25). No latency was measured.
+
+| Items | Wrapper + `ToListAsync`, BASE bytes | Wrapper + `ToListAsync`, target bytes | Directory chain + `ToListAsync`, BASE bytes | Directory chain + `ToListAsync`, target bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 16,488 | 29,448 | 32,664 | 57,888 |
+| 10,000 | 160,488 | 383,400 | 320,664 | 765,600 |
+| 100,000 | 1,600,488 | 3,298,552 | 3,200,664 | 6,595,760 |
+
+Ix.NET [`ToListAsync`](https://github.com/dotnet/reactive/blob/ixnet-v6.0.3/Ix.NET/Source/System.Linq.Async/System/Linq/Operators/ToList.cs#L22-L30) calls the sorter's [specialised materialiser](https://github.com/dotnet/reactive/blob/ixnet-v6.0.3/Ix.NET/Source/System.Linq.Async/System/Linq/Operators/OrderedAsyncEnumerable.cs#L146-L166), which fills a pre-sized result from the sort map. The framework sorter buffers via [`ToArrayAsync`](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Linq.AsyncEnumerable/src/System/Linq/ToArrayAsync.cs#L27-L42), growing a list and copying it into an array, then [`ToListAsync`](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Linq.AsyncEnumerable/src/System/Linq/ToListAsync.cs#L27-L36) grows another list. The extra allocation and copying are linear in the sequence length.
+
+| Consumer | Scope of allocation impact | Location |
+| --- | --- | --- |
+| Admin product-tag grid | Sorts all matching tags before paging | `src/Presentation/Nop.Web/Areas/Admin/Factories/ProductModelFactory.cs:1763-1770` |
+| Cart update | Sorts items whose quantities changed | `src/Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1239-1252` |
+| Country list (`GetAllCountriesAsync`) | Sorts by display order and localised name | `src/Libraries/Nop.Services/Directory/CountryService.cs:65-94` |
+| State and province list (`GetStateProvincesByCountryIdAsync`) | Sorts by display order and localised name | `src/Libraries/Nop.Services/Directory/StateProvinceService.cs:108-127` |
+
+| Unmet invariant | Change needed if authorised |
+| --- | --- |
+| Reject a missing key selector immediately, even on empty input | Check the original selector for null before creating the sort |
+| Honour pre-cancellation before source or key work | Check the token before enumerating or computing keys; keep the public selector delegate unchanged |
+| Preserve allocation characteristics for the wrapper and directory sorts | Restore allocation-equivalent materialisation; compare both versions on the same large tag population before accepting the remedy |
+
+Disposition (AAP §0.10.2): the old package cannot be retained because it fails to compile (E8); the pinned package's old ordering methods fail at runtime (E10, E11). No documented runtime switch was identified. No source workarounds were tried: the plan fixes the sorting lines' exact bytes (§0.5.1) and excludes guards, caller changes and alternative materialisation (§0.10.1). The behaviour and performance preservation invariant is not met; the recorded suite outcomes do not change. Decide whether to authorise the compatibility work, proceed with these gaps still unmet, or keep affected deployments on the baseline runtime.
 
 ### E13 Test equivalence (SC1)
 
 Claim: the three final target runs reproduce the baseline outcome of every case and add only the passing new test. Source: `E/tests/r1-{1,2,3}.trx`, `E/tests/r7-{1,2,3}.trx`; key = `TestMethod/@className` plus `UnitTestResult/@testName` (arguments included).
+
+Prescribed-invocation compliance for R1 and R7: unverified. The historical record names three TRX results per stage and testhost diagnostics (`E/diag-*.host*.txt`, E2), but the original command records are unavailable to this pass. The filenames do not establish the command or its arguments.
+
+The full-suite remediation run used this exact invocation from the archived repository root (`X/out-t10/test-cmd.txt`, with evidence paths shown relative to `X`):
+
+```sh
+dotnet test src/Tests/Nop.Tests -nodeReuse:false --logger "trx;LogFileName=t10-1.trx" --logger "console;verbosity=normal" --results-directory X/tests --diag X/tests/diag-t10-1.txt
+```
+
+The invocation adds `-nodeReuse:false` to the prescribed test command and uses remediation-specific evidence names. Exit 0 (`X/out-t10/steps.txt`); `X/tests/t10-1.trx` records 1,061 cases, 1,053 passed (including the characterisation test), 8 not executed and 0 failed. `X/tests/diag-t10-1.host.*.txt` records testhost runtime `Microsoft.NETCore.App/10.0.16`. This run provides corroboration only; it does not replace R7 as the SC1 verdict source.
 
 | Check | Result |
 | --- | --- |
@@ -299,14 +638,33 @@ Claim: the three final target runs reproduce the baseline outcome of every case 
 | Baseline stability | The three R1 runs agree on keys, outcomes and skip reasons: 1,052 passed, 8 not executed, 0 failed |
 | Target runs | Each R7 run: 1,061 keys = R1 keys plus `EntityRepositoryTests::CanOrderByDescendingAwait`; 0 outcome or skip-reason differences; 1,053 passed, 8 not executed, 0 failed |
 | Skip reasons | 4 "OneTimeSetUp: Expensive concurrency test, enable manually." and 4 "OneTimeSetUp: Not a test, used for profiling." (`ConcurrentTrieTests`), identical on both sides |
-| Discrepancies | None in R1 or R7; the intermittent `CheckoutModelFactoryTests` failures seen in planning did not occur, so no paired diagnosis ran |
+| Discrepancies | None in R1 or R7; the planning-only `CheckoutModelFactoryTests` failures did not recur. Separate paired verification reproduced an intermittent `LockerTests.Distributed_CanCancelAsync` failure on `BASE`; it is recorded as pre-existing in E21. |
 | Network-dependent cases | `TaxServiceTests.CanCheckVatNumber`, 4 cases, passed in every R1 and R7 run |
-| Early-returning provider rows | 75 (`NopDataProviderTests` 48, `EntityRepositoryTests` 27, SQL Server, MySQL and PostgreSQL arguments) pass on both sides without a database |
+| Early-returning provider rows | 75 passed: `NopDataProviderTests` 48 and `EntityRepositoryTests` 27. Their bodies return early, so they do not exercise SQL Server, MySQL or PostgreSQL. The shared SQLite setup and per-test teardown still run. |
 | Test-source integrity against `BASE` | Removed lines: the two SQLite literals and the Microsoft.Data.Sqlite version only; no removed test attribute; no added `[Ignore]`, `[Explicit]`, `Assert.Ignore` or `Assert.Inconclusive`; no assertion line changed |
+
+The remediation run cross-checked the 75 keys in `X/tests/t10-1.trx` against the guarded provider cases in `src/Tests/Nop.Tests/Nop.Data.Tests/` (`X/w/G3/provider-counts.log`). The bodies return because all three external connection strings are empty (`src/Tests/Nop.Tests/NopTestConfiguration.cs:8-18`; `BaseNopTest.cs:584-615`). `BaseNopTest.cs:108-127,260-262` sets up the database and registers the singleton provider; `TestDataProviderManager.cs:23-28` selects SQLite for `Unknown`. The fixture hooks still attempt SQLite cleanup (`NopDataProviderTests.cs:15-28`, `EntityRepositoryTests.cs:25-41`). Evidence for the external engines comes from the separate provider comparison (E17), not these passing rows.
 
 ### E14 Build warnings (SC2)
 
-Claim: both Release solution builds exit 0 with 0 errors; five warning categories are new. Source: `dotnet build src/NopCommerce.sln -c Release --no-incremental` with `-flp1:"WarningsOnly;NoSummary;LogFile=…"` (`E/warnings-r1.log`, `E/warnings-r7.log`, `E/warnings-compare.txt`). Identical diagnostics are counted once after stripping MSBuild node prefixes and project-context suffixes (MSBuild's own summary: 3 and 54 warnings).
+Claim: both Release solution builds exit 0 with 0 errors; five warning categories are new. Source: remediation run on exports of `BASE` and delivered commit `1008bcdec3501e8930777892bcce4898bd986110`; `sdk.txt`, `steps.txt`, `build.log`, `warnings.log` and `build-detailed.log` in each of `X/out-t9/` and `X/out-t10/`; recount in `X/w/G1/recount.txt`.
+
+**Release compile (remediation run).** From each exported tree, with `OUT` set to the absolute path of its evidence directory:
+
+```sh
+dotnet build src/NopCommerce.sln -c Release --no-incremental -nodeReuse:false \
+  -flp1:"WarningsOnly;NoSummary;LogFile=$OUT/warnings.log" \
+  -flp2:"Verbosity=detailed;LogFile=$OUT/build-detailed.log"
+```
+
+| Snapshot | SDK | Build exit | Errors | MSBuild warnings |
+| --- | --- | --- | --- | --- |
+| `BASE` (`X/out-t9/`) | 9.0.321 | 0 | 0 | 3 |
+| Delivered (`X/out-t10/`) | 10.0.405 | 0 | 0 | 54 |
+
+`X/out-t10/build-detailed.log` shows 28 completed `NopClear` `Exec` tasks, one from `Nop.Web` and each of the 27 plugin projects, and no `MSB3073` diagnostics. This verifies task completion, not pruning results (E15).
+
+**Warning counts (remediation run, full-line rule).** Only identical full lines in the warnings-only logs are deduplicated; different contexts at the same location remain separate. The baseline has 3 distinct lines and the target has 54.
 
 | Code | Baseline | Target | Origin |
 | --- | --- | --- | --- |
@@ -316,7 +674,7 @@ Claim: both Release solution builds exit 0 with 0 errors; five warning categorie
 | CS0108 member hides inherited member | 1 | 1 | Unchanged |
 | CS0618 obsolete System.Linq.Async methods | 0 | 19 | Package (System.Linq.Async 7.0.0) |
 | CS1998 async method without await | 2 | 0 | SDK (no longer reported) |
-| NU1510 framework-supplied package reference | 0 | 1 | SDK (System.Net.NameResolution) |
+| NU1510 framework-supplied package reference | 0 | 2 | SDK (System.Net.NameResolution) |
 | ASPDEPR003 Razor runtime compilation obsolete | 0 | 0 | Not emitted: the host calls the extension method, not the obsolete type |
 
 | Code | Project: baseline → target |
@@ -327,13 +685,17 @@ Claim: both Release solution builds exit 0 with 0 errors; five warning categorie
 | CS0108 | Nop.Services 1→1 |
 | CS0618 | Nop.Data 0→13; Nop.Plugin.Tax.Avalara 0→2; Nop.Services 0→2; Nop.Web 0→2 |
 | CS1998 | Nop.Plugin.Misc.RFQ 1→0; Nop.Tests 1→0 |
-| NU1510 | Nop.Data 0→1 |
+| NU1510 | Nop.Data 0→2 (one solution-context line and one project-context line) |
 
-SC2a: met (exit 0, 0 errors on both). SC2b: not met (new categories ASPDEPR005, ASPDEPR006, CA2024, CS0618, NU1510). Diagnostic check of target warnings against `git diff BASE -U0` hunks: none on a changed line; NU1510 is reported on `Nop.Data.csproj`, a changed file, but concerns its unchanged `System.Net.NameResolution` line.
+**R7, normalized.** The earlier comparison (`E/warnings-r1.log`, `E/warnings-r7.log`, `E/warnings-compare.txt`) reported 3 baseline and 53 target warnings after removing MSBuild node prefixes and project-context suffixes and merging the two NU1510 emissions for Nop.Data. The MSBuild summaries reported 3 and 54.
+
+The original R1 and R7 warning logs are unavailable to this pass. Exact full-line counts by code and by code and project were not re-derived for those runs and remain unverified. The full-line tables above come from fresh Release builds of the same two snapshots in the remediation run, not from the historical logs.
+
+SC2a: met (exit 0, 0 errors; confirmed in the remediation run). SC2b: not met (new categories ASPDEPR005, ASPDEPR006, CA2024, CS0618, NU1510, unchanged by the recount). Diagnostic check of target warnings against `git diff "$BASE" -U0` hunks: none on a changed line; NU1510 is reported on `Nop.Data.csproj`, a changed file, but concerns its unchanged `System.Net.NameResolution` reference.
 
 ### E15 Publish and plugin inventory (SC4)
 
-Claim: the Release publish holds a .NET 10 host and 27 correctly pruned .NET 10 plugin folders with their dependencies. Source: `dotnet publish src/Presentation/Nop.Web/Nop.Web.csproj -c Release -o E/publish10` straight after the R7 build (exit 0); `E/publish9` from R1; `E/sc4.txt`; `E/hostdlls-r1.txt` (439 names), `E/hostdlls-r7.txt` (447 names).
+Claim: the Release publish has the expected host and plugin layout and no duplicate host assemblies; the remediation run found that all five copy-local plugins miss the physical dependency requirement. Source: `dotnet publish src/Presentation/Nop.Web/Nop.Web.csproj -c Release -o E/publish10` straight after the R7 build (exit 0); `E/publish9` from R1; `E/sc4.txt`; `E/hostdlls-r1.txt` (439 names), `E/hostdlls-r7.txt` (447 names).
 
 | Check | Result |
 | --- | --- |
@@ -341,10 +703,30 @@ Claim: the Release publish holds a .NET 10 host and 27 correctly pruned .NET 10 
 | Plugin folders | 27 plugin folders plus `Uploaded` (placeholder only); each main `Nop.Plugin.*.dll` targets .NETCoreApp,Version=v10.0 |
 | NopClear | 28 `Exec` runs (host and 27 plugins) against `bin/Release/net10.0/`, all finished, no MSB3073 |
 | Pruning | No plugin DLL shares a name with a host build-output DLL |
-| Required dependencies | Plugin-only runtime assemblies present in the five copy-local plugins (Facebook 1, AzureBlob 3, Brevo 4, GoogleAuthenticator 2, Avalara 1); the other 22 folders hold their main assembly |
-| Difference from `E/publish9` | Per-plugin relative DLL paths identical |
-| Explained difference | System.Security.Cryptography.Pkcs (package 9.0.21) is no longer shipped by host or plugins: the ASP.NET Core 10.0.16 shared framework carries version 10.0.0.0 and wins conflict resolution; the .NET 9 host shipped package 9.0.4 |
+| Required dependencies | Not met: each copy-local plugin lacks one required runtime DLL (remediation run below). The other 22 folders hold their main assembly |
+| Difference from `E/publish9` | No plugin DLL paths added or removed (38 paths on both sides); the host build no longer ships the Pkcs runtime DLL, so the plugin requirement changes even though the plugin file lists do not |
+| Explained difference | BASE's host shipped Pkcs 9.0.4. Target conflict resolution picks the ASP.NET Core 10.0.16 shared framework's Pkcs assembly (10.0.0.0) over package 9.0.21. The target publish holds a reference copy under `refs/`, not the required runtime DLL |
 | Hosting settings | `Nop.Web.csproj` unchanged: InProcess hosting (line 16), `RazorCompileOnPublish` false (line 18), server and concurrent GC false (lines 99, 112) |
+
+Remediation run (same delivered snapshot as the R7 publish). Source: `X/out-t{9,10}/assets/`, `hostdlls.txt`, `steps.txt` and `build-detailed.log` in those output directories; `X/publish-t9/`, `X/publish-t10/`; full inventories and metadata in `X/w/G2b/sc4.txt` and `X/w/G2b/sc4-metadata.txt`. Counts are distinct DLL filenames from each plugin's own restore target and package `runtime` entries, excluding `_._`, `runtimes/`, `ref/` and names shipped by that side's host build. Presence is checked in each plugin's publish folder.
+
+| Copy-local plugin | BASE required | BASE present | BASE missing (DLL; package version) | Target required | Target present | Target missing (DLL; package version) |
+| --- | ---: | ---: | --- | ---: | ---: | --- |
+| ExternalAuth.Facebook | 1 | 1 | — | 2 | 1 | `System.Security.Cryptography.Pkcs.dll`; System.Security.Cryptography.Pkcs 9.0.21 |
+| Misc.AzureBlob | 3 | 3 | — | 4 | 3 | `System.Security.Cryptography.Pkcs.dll`; System.Security.Cryptography.Pkcs 9.0.21 |
+| Misc.Brevo | 5 | 4 | `System.Private.DataContractSerialization.dll`; System.Private.DataContractSerialization 4.1.1 | 5 | 4 | `System.Security.Cryptography.Pkcs.dll`; System.Security.Cryptography.Pkcs 9.0.21 |
+| MultiFactorAuth.GoogleAuthenticator | 2 | 2 | — | 3 | 2 | `System.Security.Cryptography.Pkcs.dll`; System.Security.Cryptography.Pkcs 9.0.21 |
+| Tax.Avalara | 1 | 1 | — | 2 | 1 | `System.Security.Cryptography.Pkcs.dll`; System.Security.Cryptography.Pkcs 9.0.21 |
+
+The BASE shared .NET runtime supplies Brevo's missing serialization assembly, and that package runtime asset is absent from Brevo's target restore graph. The target Pkcs entry is `lib/net9.0/System.Security.Cryptography.Pkcs.dll`: neither of the asset-path exclusions applies.
+
+| Remediation check | Target result |
+| --- | --- |
+| Release publish and runtimeconfig | Exit 0; `net10.0`, both frameworks 10.0.0, both GC flags false |
+| Plugin layout and metadata | 27 folders plus `Uploaded`; all 27 main assembly attributes read `.NETCoreApp,Version=v10.0` |
+| Pruning | 28 successful `NopClear` executions (host and 27 plugins), no MSB3073; 0 plugin DLL filename matches against 447 host DLL names |
+| Plugin loading | H10 maps all 27 main plugin DLLs and has 27 installed plugins, none pending (`X/w/G2b/sc4-runtime.txt`); E18 records no plugin-load warning |
+| SC4 verdict | Not met. Pkcs is available from the shared framework at runtime, but that does not satisfy the physical dependency requirement |
 
 ### E16 Plugin-binary compatibility (halt)
 
@@ -371,9 +753,31 @@ Probe library built once with SDK 9.0.321 for net9.0 against the R1 `Nop.Data` a
 
 Forwarding: neither System.Linq.Async 6.0.3 nor 7.0.0 (`lib`) has a type forwarder; both define their own ``System.Linq.IOrderedAsyncEnumerable`1``, and both expose the same 386 public `System.Linq.AsyncEnumerable` method signatures. Remedy analysis: the 7.0.0 reference assembly for net10.0 exposes only the framework's ordered-sequence type, so no declaration in `Nop.Data` can return the old type without an alias to the implementation assembly, which would break every net10.0 caller; keeping 6.0.3 fails with CS0433. Not compared and therefore not cleared: custom attributes (including `[Obsolete]`), constant and default-parameter values, generic parameter constraints, property and event declarations beyond their accessor methods, and assembly-level metadata such as referenced assembly versions.
 
+#### MemberReference check (remediation run)
+
+Source: System.Reflection.Metadata reader in `X/w/G1/MetadataProbe/`; raw counts, tokens, IL offsets and DLL hashes in `X/w/G1/memberreferences.txt`. The reader inspected both Release sets (`X/out-t9/rel/` and `X/out-t10/rel/`, E14), without loading the assemblies.
+
+| DLL | `System.Linq.AsyncEnumerable` | `System.Linq.Async` (of which `AsyncEnumerableDeprecated`) | `System.Interactive.Async` | Legacy ordering in `System.Linq.Async` |
+| --- | --- | --- | --- | --- |
+| Nop.Data | 0 → 5 | 17 → 12 (0 → 12) | 0 → 0 | 1 → 0 (`OrderByDescendingAwait`) |
+| Nop.Services | 0 → 10 | 14 → 3 (0 → 2) | 0 → 1 (`AsyncEnumerableEx.SumAsync`) | 1 → 0 (`ThenByAwait`) |
+| Nop.Web | 0 → 8 | 9 → 1 (0 → 1) | 0 → 0 | 0 → 0 |
+
+Counts are `BASE` → target and grouped by the assembly recorded in each MemberRef parent's resolution scope. The legacy ordering check covers `OrderByAwait`, `OrderByDescendingAwait`, `ThenByAwait` and `ThenByDescendingAwait`, including `WithCancellation` variants.
+
+The Nop.Data wrapper MethodDef `0x0600001D` returns ``[System.Linq.Async]System.Linq.IOrderedAsyncEnumerable`1<!!0>`` at `BASE` and ``[System.Linq.AsyncEnumerable]System.Linq.IOrderedAsyncEnumerable`1<!!0>`` on the target.
+
+| IL check | `BASE` | Target |
+| --- | --- | --- |
+| Wrapper ordering call | `IL_0007`: `[System.Linq.Async]AsyncEnumerable.OrderByDescendingAwait` | `IL_0020`: `[System.Linq.AsyncEnumerable]AsyncEnumerable.OrderByDescending` |
+| `ProductModelFactory.PrepareProductTagListModelAsync` (`MoveNext`) | Wrapper `IL_00cf`; `[System.Linq.Async]AsyncEnumerable.ToListAsync` at `IL_00de` | Wrapper `IL_00cf`; `[System.Linq.AsyncEnumerable]AsyncEnumerable.ToListAsync` at `IL_00de` |
+| `ShoppingCartController.UpdateCart` (`MoveNext`) | Wrapper `IL_043a`; `[System.Linq.Async]AsyncEnumerable.ToListAsync` at `IL_0449` | Wrapper `IL_043a`; `[System.Linq.AsyncEnumerable]AsyncEnumerable.ToListAsync` at `IL_0449` |
+
+Both Web chains call `[Nop.Data]System.Linq.AsyncIEnumerableExtensions.OrderByDescendingAwait` on both snapshots, then materialize via `System.Linq.AsyncEnumerable.ToListAsync`. The CLR assembly for that materializer changes from the package to the framework. These bindings do not clear the binary incompatibility above.
+
 ### E17 Provider comparison (R7 measurement)
 
-Claim: on each provider, baseline and target installations are identical in every compared respect except a randomised row count. Source: six fresh installations (`E/cmp/<label>/result.json`, `columns.txt`, `rowcounts.txt`, saved pages), all measured in R7; baseline from `E/publish9` on 9.0.23, target from `E/publish10` on 10.0.16; one fresh database each on the shared servers SQL Server 2019 CU32 (image digest `e3c2c8911e8f…`), MySQL 26.10.0 (`93c94e990e63…`) and PostgreSQL 19.0 (`4ea94de574c1…`), same digest on both sides.
+Claim: every measured result matches except the ProductReview row count on each provider. The comparison is not identical as AAP 0.8.8 requires; the difference also occurs on the baseline and is pre-existing. Source: six fresh installations (`E/cmp/<label>/result.json`, `columns.txt`, `rowcounts.txt`, saved pages), all measured in R7; baseline from `E/publish9` on 9.0.23, target from `E/publish10` on 10.0.16; one fresh database each on the shared servers SQL Server 2019 CU32 (image digest `e3c2c8911e8f…`), MySQL 26.10.0 (`93c94e990e63…`) and PostgreSQL 19.0 (`4ea94de574c1…`), same digest on both sides.
 
 | Compared | SQL Server | MySQL | PostgreSQL |
 | --- | --- | --- | --- |
@@ -385,7 +789,7 @@ Claim: on each provider, baseline and target installations are identical in ever
 | /search/?q=apple names and prices | Identical, 3 products | Identical, 3 products | Identical, 3 products |
 | Error-level log rows | 0 / 0 | 0 / 0 | 0 / 0 |
 
-ProductReview diagnosis: the sample-data installer gives three of four simple products a review chosen by a cryptographic random generator (`src/Libraries/Nop.Services/Installation/InstallSampleData.Products.cs:407-418`); the three baseline installations alone already differ (31, 35, 34), so the difference is by design, not a .NET 10 effect. Target values on SQL Server: /notebooks Apple MacBook Pro $1,800.00, Asus Laptop $1,500.00, HP Envy 15.6-Inch Sleekbook $1,460.00, HP Spectre XT Pro UltraBook $1,350.00, Lenovo Thinkpad Carbon Laptop $1,360.00, Samsung Premium Ultrabook $1,590.00; search Apple MacBook Pro $1,800.00, Apple iCam $1,300.00, Apple iPhone 16 128GB $799.00. Unverified: upgrade migrations from databases of older versions, indexes, constraints and defaults, and query results beyond the exercised requests.
+ProductReview diagnosis: the sample-data installer draws independently for each simple product and skips one of four outcomes, giving each a 75% chance of receiving a review (`src/Libraries/Nop.Services/Installation/InstallSampleData.Products.cs:407-418`). Counts vary across fresh installations on either runtime: the three baseline installations alone produced 31, 35 and 34 reviews. This is pre-existing variability, not a .NET 10 regression (E21). Target values on SQL Server: /notebooks Apple MacBook Pro $1,800.00, Asus Laptop $1,500.00, HP Envy 15.6-Inch Sleekbook $1,460.00, HP Spectre XT Pro UltraBook $1,350.00, Lenovo Thinkpad Carbon Laptop $1,360.00, Samsung Premium Ultrabook $1,590.00; search Apple MacBook Pro $1,800.00, Apple iCam $1,300.00, Apple iPhone 16 128GB $799.00. Unverified: upgrade migrations from databases of older versions, indexes, constraints and defaults, and query results beyond the exercised requests.
 
 ### E18 End-to-end startup (SC5)
 
@@ -393,13 +797,13 @@ Claim: the target publish installs, restarts, loads all plugins and serves store
 
 | Check | Result |
 | --- | --- |
-| Runtime | Process maps `Microsoft.AspNetCore.App/10.0.16`, `Microsoft.NETCore.App/10.0.16`; `libicuuc` and `libSkiaSharp.so` mapped |
+| Runtime | R7 mapped `Microsoft.AspNetCore.App/10.0.16`, `Microsoft.NETCore.App/10.0.16`, `libicuuc` and `libSkiaSharp.so`. Remediation run: after storefront thumbnail requests, both hosts mapped `libSkiaSharp.so`; neither mapped `libHarfBuzzSharp.so`. HarfBuzzSharp runtime use is unverified (`X/w/G6/host-native-maps.txt`, E21). |
 | Installation | `POST /install` 200 in 47.7 s with the restart script and no validation or setup error; `App_Data/appsettings.json` holds provider `sqlserver` and a connection string; 27 plugins queued |
 | Restart | SIGTERM, restart in the same directory; `GET /` 200; `PluginNamesToInstall` empty |
 | Plugin state | 27 `InstalledPlugins` system names equal the 27 `plugin.json` system names |
 | Admin sign-in | `POST /login` 302 to `/admin`; `GET /admin` 200, title "Dashboard / nopCommerce administration", heading equals resource `Admin.Dashboard` ("Dashboard") |
 | Warnings page | `/Admin/Common/Warnings` 200 with heading "Warnings"; no assembly-collision, missing-main-assembly or incompatible-version text; the only advisory lists unused plugins, identical on .NET 9 |
-| Home page | 200; title "Your store. Home page title" (store default title plus home-page title); store name in the header; `swiper nop-slider` markup from the Swiper plugin's view |
+| Home page | 200; `swiper nop-slider` markup from Swiper. Title "Your store. Home page title" combines the configured titles. The installed name "Your store name" is in the header, not the title; SC5 is not met. |
 | Category page | `/computers` 200, heading "Computers" |
 | Anonymous admin | `/admin` 302 to `/login` with `returnUrl` decoding to `/admin`; that page 200 with `Email` and `Password` fields |
 | Plugin admin view | `/Admin/WidgetSwiper/Configure` 200 with the form posting to `WidgetSwiper/Configure` and the `ShowNavigation` field |
@@ -409,18 +813,30 @@ Claim: the target publish installs, restarts, loads all plugins and serves store
 
 ### E19 Container (SC6)
 
-Claim: the image builds, its libraries resolve, and the installed container serves the store on .NET 10 with ICU globalization. Source: `docker build --platform linux/amd64 --progress=plain --iidfile E/sc6/iid .` (`E/sc6/build.log`, exit 0), `E/sc6/early-probe-2.txt`, `E/sc6/built-libcheck.txt`, `E/sc6/run/result.json`, `E/sc6/run/container.log`.
+Claim: R7 built the image, resolved the checked Alpine libraries, and served the installed store with ICU loaded and US-dollar prices. R7 did not capture build-linked base image digests. The remediation run recorded the base image materials for a separate build. Source: R7 `docker build --platform linux/amd64 --progress=plain --iidfile E/sc6/iid .` (`E/sc6/build.log`), `E/sc6/early-probe-2.txt`, `E/sc6/built-libcheck.txt`, `E/sc6/run/result.json`, `E/sc6/run/container.log`; remediation evidence under `X/sc6/` and `X/w/G6/`.
 
 | Check | Result |
 | --- | --- |
-| Build | Exit 0; image `sha256:690efbf5b077b62074eab791c80df96bb1ebe71d406f9ab141a5010065420d68`; in-image solution build 0 errors |
-| Base images | `sdk:10.0-alpine` `sha256:044eb0d119adb0b9f8a2a9ad039742d61aa70ff17a8e9d67648464250da0193e`; `aspnet:10.0-alpine` `sha256:9dd98219c969bce690111b002347724bbcb903c4604ec3bd09b452ed640b816a`. The plain log does not print digests for locally held images, so they come from the local image store; the built image's first six layers equal the aspnet image's layers |
+| Build | R7 target `linux/amd64`, exit 0, image `sha256:690efbf5b077b62074eab791c80df96bb1ebe71d406f9ab141a5010065420d68`; in-image solution build 0 errors |
+| Base images | The R7 plain log did not print either `FROM` digest. Local-store digests (below) and the first six layers matching the local ASP.NET image corroborate the R7 runtime base but do not establish build provenance. |
+| Platforms (remediation run) | Native build platform `linux/amd64` (first platform; `docker` driver, BuildKit v0.35.2, `X/sc6/buildx-inspect.txt`); daemon target `linux/amd64` (`X/sc6/target-platform.txt`). |
+| Build (remediation run) | Clean archive of the delivered snapshot; `docker build --platform linux/amd64 --progress=plain --iidfile X/sc6/iid --metadata-file X/sc6/metadata.json -t <local tag> .`; exit 0, fully cached (`X/sc6/build.log`, `X/sc6/build-exit.txt`). |
+| Image ID (remediation run) | `sha256:6e055a2ee999ecd833f3357379467ce312c30c1f2cc6531c6af2b195ea633c47` (`X/sc6/iid`); distinct from R7. |
+| Build-linked SDK material (remediation run) | `sdk:10.0-alpine`, `sha256:a74441142f92782d3606336dc5ef41c4dae00a3aae98ee30950fbaff430609b5` (`X/sc6/metadata.json`, BuildKit provenance). |
+| Build-linked runtime material (remediation run) | `aspnet:10.0-alpine`, `sha256:e3f0919762d96b1e85f09c3ac67bb56716f97c919e90bc6667b0a350f56e89ef` (`X/sc6/metadata.json`, BuildKit provenance). |
+| Registry SDK metadata (remediation run) | Local repo digest and current registry manifest list: `sha256:044eb0d119adb0b9f8a2a9ad039742d61aa70ff17a8e9d67648464250da0193e`; `linux/amd64` child: `sha256:3ed389b7f22a334614d41972da79e3c924721630f7ce1c61a6fd850506071c99`. |
+| Registry runtime metadata (remediation run) | Local repo digest and current registry manifest list: `sha256:9dd98219c969bce690111b002347724bbcb903c4604ec3bd09b452ed640b816a`; `linux/amd64` child: `sha256:01d37ca8bf9b6ab06a807f924bc1cd4fc3e2c09b1438a3d97fc87e407bbfde51`. |
+| Digest relation (remediation run) | Each child config digest matches the local image ID. Hashing `moby.buildkit.local-image.v1:` plus each local rootfs chain ID reproduces both provenance materials (`X/w/G6/base-cache-key.txt`): local cache keys, not registry digests or evidence that either tag moved. |
+| Registry verification (remediation run) | `docker buildx imagetools inspect --raw` resolved both lists and their children but returned `not found` for both material digests (`X/w/G6/base-digest-inspect.txt`, `X/w/G6/base-manifest-config.txt`). |
+| Built-image libraries (remediation run) | Alpine release and all eight recorded package versions match R7. `ldd` exited 0 for each of the four shared objects, with all dependencies resolved (`X/w/G6/built-libcheck.txt`). The build reused cached package installs. |
 | Built-image library check | Alpine 3.24.4; musl 1.2.6-r3; icu-libs and icu-data-full 78.1-r0; tiff 4.7.2-r0; libgdiplus 6.2-r1; libc-dev provided by musl-dev 1.2.6-r3; tzdata 2026f-r0; gcompat 1.1.0-r4; `ldd` on 4 shared objects of tiff and libgdiplus, 0 failures |
-| Early probe (same aspnet digest) | Four `apk add` commands exit 0; identical versions and `ldd` results, so it carries over as supporting evidence |
+| Early probe | Four `apk add` calls exited 0; matching versions and `ldd` results corroborate the library check. Only local-store digests match. Without R7's build-linked digest, base-digest equality is unverified, so the probe does not carry over as SC6 evidence. |
 | Image behaviour | Entrypoint `dotnet Nop.Web.dll`, `ASPNETCORE_URLS=http://+:80`, port 80, `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false`, no `USER` (root), as before |
 | Installed container | Install on SQL Server through the container network, `docker restart`, `GET /` 200, 27 plugins installed, queue empty |
+| MySQL compose native AIO | Remediation run: default `mysql:latest` failed to start: InnoDB `io_setup()` returned `EAGAIN` at 65,410/65,536 host AIO slots (`X/aio/aio.txt`, `X/aio/mysql.log`). QA passed on both snapshots only with `--innodb-use-native-aio=0`. Host limit, not a .NET effect; native AIO unverified, compose unchanged. |
 | Runtime and globalization | `/proc/1/maps`: Microsoft.AspNetCore.App and Microsoft.NETCore.App 10.0.16, `libicuuc.so.78.1`; home-page prices `$1,200.00`, `$1,800.00`, `$245.00`, `$25.00` |
-| Page | Title "Your store. Home page title", `swiper nop-slider` markup |
+| HarfBuzzSharp runtime use | The R7 map excerpt lists the shared frameworks and ICU; it does not show `libHarfBuzzSharp.so`. Remediation run: `ldd` resolves the shipped musl asset (`X/w/G6/container-native-assets.txt`), but does not show the application loading it. Runtime use remains unverified. |
+| Page | `swiper nop-slider` markup and title "Your store. Home page title". The title omits the installed store name "Your store name"; SC6 is not met. |
 | Log | No unhandled exception, no `fail:` line, no Fontconfig line; 0 error-level log rows |
 
 ### E20 Obsolete APIs left in place
@@ -440,53 +856,83 @@ Claim: these defects predate the migration and are recorded under the scope rule
 
 | Area | Item | Location |
 | --- | --- | --- |
-| Container (1 of 5) | `.dockerignore` excludes the browscap crawler-only file but not a generated `App_Data/appsettings.json` | `.dockerignore:168` |
-| Container (2 of 5) | `.dockerignore` excludes all plugin output, so the image lacks the `Plugins/Uploaded` folder until runtime creates it | `.dockerignore:176` |
-| Container (3 of 5) | The image runs as root | `Dockerfile` (no `USER`) |
-| Container (4 of 5) | The image listens on port 80 | `Dockerfile:51-52` |
-| Container (5 of 5) | tiff and libgdiplus come from Alpine edge over plain HTTP with `--allow-untrusted` | `Dockerfile:43-44` |
-| Packages (1 of 6) | Unused `Nito.AsyncEx.Coordination` 5.1.2 reference (no source use) | `src/Libraries/Nop.Core/Nop.Core.csproj:24` |
-| Packages (2 of 6) | Deprecated `FluentValidation.AspNetCore` 11.3.0 | `src/Presentation/Nop.Web.Framework/Nop.Web.Framework.csproj:16` |
-| Packages (3 of 6) | Advisory on `MySqlConnector` 2.4.0 | `src/Libraries/Nop.Data/Nop.Data.csproj:19` |
-| Packages (4 of 6) | Advisory on `AutoMapper` 14.0.0 | `src/Libraries/Nop.Core/Nop.Core.csproj:16` |
-| Packages (5 of 6) | The NU1901–NU1904 suppression also hides the transitive NuGet audit that .NET 10 performs | `src/Directory.Build.props:13` |
-| Packages (6 of 6) | Redundant `System.Net.NameResolution` 4.3.0 reference (NU1510) | `src/Libraries/Nop.Data/Nop.Data.csproj:22` |
-| Build and test (1 of 7) | Dangling `Connections.resx` embedded-resource item; the file does not exist | `src/Tests/Nop.Tests/Nop.Tests.csproj:31-34` |
-| Build and test (2 of 7) | Helper project has empty `ApplicationIcon` and `StartupObject` and repeats `ImplicitUsings` from the shared properties | `src/Build/src/ClearPluginAssemblies/ClearPluginAssemblies.csproj:6-8` |
-| Build and test (3 of 7) | The helper prunes only plugin top-level folders and their immediate subfolders, so host DLL names can remain under plugins' `runtimes/` trees (excluded from publish) | `src/Build/src/ClearPluginAssemblies/Program.cs` |
-| Build and test (4 of 7) | Plugins referencing the web project also receive its apphost and JSON files, which the DLL-only pruning leaves | Plugin build output |
-| Build and test (5 of 7) | Deprecated `PackageLicenseUrl` metadata in 33 project files | e.g. `src/Build/ClearPluginAssemblies.proj:8` |
-| Build and test (6 of 7) | Trailing whitespace and whitespace-only lines in the helper build file; a tab and trailing spaces in the CheckMoneyOrder template | `src/Build/ClearPluginAssemblies.proj:8-10,14,17,20,22-23`; `src/Plugins/Nop.Plugin.Payments.CheckMoneyOrder/Notes.txt:10,13-14,20,31` |
-| Build and test (7 of 7) | Formatter findings on query-expression indentation in the country and state services | `src/Libraries/Nop.Services/Directory/CountryService.cs`, `StateProvinceService.cs` |
+| Container (1 of 6) | `.dockerignore` excludes the browscap crawler-only file but not a generated `App_Data/appsettings.json` | `.dockerignore:168` |
+| Container (2 of 6) | `.dockerignore` excludes all plugin output, so the image lacks the `Plugins/Uploaded` folder until runtime creates it | `.dockerignore:176` |
+| Container (3 of 6) | The image and Compose web service run as root | `Dockerfile:35-54`; `docker-compose.yml:1-8`, `mysql-docker-compose.yml:1-8`, `postgresql-docker-compose.yml:1-8` |
+| Container (4 of 6) | The image listens on port 80. Compose publishes `80:80` on all interfaces and has no health checks; `depends_on` orders startup without waiting for readiness. | `Dockerfile:51-52`; `docker-compose.yml:1-15`, `mysql-docker-compose.yml:1-14`, `postgresql-docker-compose.yml:1-14` |
+| Container (5 of 6) | tiff and libgdiplus come from Alpine edge over plain HTTP with `--allow-untrusted` | `Dockerfile:43-44` |
+| Container (6 of 6) | Build-context exclusions for `bin` and `obj` match only the root. Nested build output was sent to Docker, producing a 1.02 GB context on target and an 893 MB context on `BASE`. | `.dockerignore:19-20`; paired container checks |
+| Packages (1 of 7) | Unused `Nito.AsyncEx.Coordination` 5.1.2 reference (no source use) | `src/Libraries/Nop.Core/Nop.Core.csproj:24` |
+| Packages (2 of 7) | Deprecated `FluentValidation.AspNetCore` 11.3.0 | `src/Presentation/Nop.Web.Framework/Nop.Web.Framework.csproj:16` |
+| Packages (3 of 7) | Advisory on `MySqlConnector` 2.4.0 | `src/Libraries/Nop.Data/Nop.Data.csproj:19` |
+| Packages (4 of 7) | Advisory on `AutoMapper` 14.0.0 | `src/Libraries/Nop.Core/Nop.Core.csproj:16` |
+| Packages (5 of 7) | The NU1901–NU1904 suppression also hides the transitive NuGet audit that .NET 10 performs | `src/Directory.Build.props:13` |
+| Packages (6 of 7) | Redundant `System.Net.NameResolution` 4.3.0 reference (NU1510) | `src/Libraries/Nop.Data/Nop.Data.csproj:22` |
+| Packages (7 of 7) | Unused `HarfBuzzSharp.NativeAssets.Linux` 8.3.1.1 reference. Both publishes ship identical native assets under `runtimes/`; neither ships `HarfBuzzSharp.dll` or `SkiaSharp.HarfBuzz.dll`. The native library was not mapped by either host (E18). | `src/Libraries/Nop.Services/Nop.Services.csproj:17-18` (unchanged from `BASE`); remediation run, `X/w/G6/host-native-assets.txt` |
+| Build and test (1 of 8) | Dangling `Connections.resx` embedded-resource item; the file does not exist | `src/Tests/Nop.Tests/Nop.Tests.csproj:31-34` |
+| Build and test (2 of 8) | Helper project has empty `ApplicationIcon` and `StartupObject` and repeats `ImplicitUsings` from the shared properties | `src/Build/src/ClearPluginAssemblies/ClearPluginAssemblies.csproj:6-8` |
+| Build and test (3 of 8) | Pruning visits plugin roots and, only when locale folders are not preserved, their immediate subfolders. Host-named DLLs can remain under `runtimes/` (excluded from publish). | `src/Build/src/ClearPluginAssemblies/Program.cs:9-19` |
+| Build and test (4 of 8) | Pruning deletes matching DLLs and PDBs plus fixed filenames, including `Nop.Web.exe` and `Nop.Web.exe.config`. Plugins referencing the web project can retain the extensionless Linux apphost and JSON files. | `src/Build/src/ClearPluginAssemblies/Program.cs:5,23-38`; remediation run, `X/w/G8a/helper-source.log` |
+| Build and test (5 of 8) | Deprecated `PackageLicenseUrl` metadata in 33 `.csproj` files and the helper `.proj` (34 files total). | `src/Build/ClearPluginAssemblies.proj:8`; remediation run, `git grep -l '<PackageLicenseUrl' -- '*.csproj' '*.proj'` (`X/w/G8a/license-count.txt`) |
+| Build and test (6 of 8) | Trailing whitespace and whitespace-only lines in the helper build file; a tab and trailing spaces in the CheckMoneyOrder template | `src/Build/ClearPluginAssemblies.proj:8-10,14,17,20,22-23`; `src/Plugins/Nop.Plugin.Payments.CheckMoneyOrder/Notes.txt:10,13-14,20,31` |
+| Build and test (7 of 8) | Formatter findings on query-expression indentation in the country and state services | `src/Libraries/Nop.Services/Directory/CountryService.cs`, `StateProvinceService.cs` |
+| Build and test (8 of 8) | `Distributed_CanCancelAsync` failed in 2 of 25 `BASE` runs and 0 of 25 target runs in earlier paired verification. The heartbeat can read `Running` before cancellation, then overwrite `Canceled` and lose the cancellation. | `src/Libraries/Nop.Core/Caching/DistributedCacheLocker.cs:83-106,125-134`; `src/Tests/Nop.Tests/Nop.Core.Tests/Caching/LockerTests.cs:149-159`; remediation run: 0 failures in 25 isolated fixture runs per snapshot (`X/w/G8a/locker-summary.txt`) |
+| Database (1 of 6) | In both MySQL installs, bounded `varchar` columns used `utf8mb3`. Saving an emoji in a product name or searching for one returned HTTP 500. | `src/Libraries/Nop.Data/Mapping/Builders/Catalog/ProductBuilder.cs:17-27`; `src/Libraries/Nop.Data/DataProviders/MySqlDataProvider.cs:81-95`; paired provider checks |
+| Database (2 of 6) | Position sorting on PostgreSQL emitted no `ORDER BY` for the admin product grid or keyword search. Paging can skip or repeat products. | `src/Libraries/Nop.Services/Catalog/ProductExtensions.cs:62-69`; `src/Libraries/Nop.Services/Catalog/ProductService.cs:1126-1138`; paired provider checks |
+| Database (3 of 6) | During a database outage, the error-handler pipeline itself fails; both host and container checks received an empty HTTP 500 instead of the friendly error page. | `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ApplicationBuilderExtensions.cs:73-116`; paired provider and container checks |
+| Database (4 of 6) | PostgreSQL keyword search with a NUL character returned HTTP 500 (`PostgresException` 22021). | `src/Libraries/Nop.Services/Catalog/ProductService.cs:883-914`; paired provider checks |
+| Database (5 of 6) | Admin product pricing accepted negative prices and saved `1,5` as `15` in the tested culture. | `src/Presentation/Nop.Web.Framework/Mvc/ModelBinding/Binders/InvariantNumberModelBinder.cs:67-89`; `src/Presentation/Nop.Web/Areas/Admin/Validators/Catalog/ProductValidator.cs:12-32`; `src/Presentation/Nop.Web/Areas/Admin/Controllers/ProductController.cs:1216-1219`; paired provider checks |
+| Database (6 of 6) | Sample-data installation adds product reviews by independent random draws, so ProductReview counts can differ between fresh installs on either runtime; the recorded counts did not match. | `src/Libraries/Nop.Services/Installation/InstallSampleData.Products.cs:407-418`; E17 |
+| Compose and installer (1 of 5) | All three Compose files declare but do not mount `nopcommerce_data`. Bringing the stack down loses web `App_Data` and returns the store to installation. SQL Server has no volume mount either. | `docker-compose.yml:1-18`; `mysql-docker-compose.yml:1-17`; `postgresql-docker-compose.yml:1-17`; paired Compose checks |
+| Compose and installer (2 of 5) | A pre-install antiforgery error reached the default SQL Server provider; a later PostgreSQL installation in the same process failed with `function nextval(character) does not exist`. | `src/Presentation/Nop.Web/Controllers/InstallController.cs:22,195-228`; `src/Libraries/Nop.Data/Configuration/DataConfig.cs:20`; paired Compose checks |
+| Compose and installer (3 of 5) | The first application request after a PostgreSQL restart returned HTTP 500 in both Compose checks. Stale pooled connections are suspected, not confirmed. | `src/Libraries/Nop.Data/DataProviders/PostgreSqlDataProvider.cs:43-57`; paired Compose checks |
+| Compose and installer (4 of 5) | With automatic restarts, MySQL repeatedly failed on the same partially initialized volume after initial setup failed. | `mysql-docker-compose.yml:9-14`; paired Compose checks |
+| Compose and installer (5 of 5) | The installer rejected an invalid email but displayed an empty validation message. | `src/Presentation/Nop.Web/Validators/Install/InstallValidator.cs:13-15`; `src/Presentation/Nop.Web/Views/Install/Index.cshtml:46`; paired Compose checks |
+| Helper (1 of 7) | `NopClear` can report success without pruning: missing arguments or a non-directory output path return silently with exit 0 and no usage message; per-plugin I/O exceptions are swallowed. | `src/Build/ClearPluginAssemblies.proj:21`; `src/Build/src/ClearPluginAssemblies/Program.cs:44-48,52-60,83-98`; paired helper checks |
+| Helper (2 of 7) | Path arguments are split without escaping the pipe, equals or semicolon delimiters. An equals sign can truncate a path, and trailing spaces in directory names are trimmed. | `src/Build/src/ClearPluginAssemblies/Program.cs:9,58-75`; paired helper checks |
+| Helper (3 of 7) | Subfolder traversal follows symlinks and can remove matching files outside the plugin folder. | `src/Build/src/ClearPluginAssemblies/Program.cs:13-38`; paired helper checks |
+| Helper (4 of 7) | A first run can leave an empty plugin root because the root is checked before its immediate subfolders; a second run removes it. | `src/Build/src/ClearPluginAssemblies/Program.cs:13-19,41-42`; paired helper checks |
+| Helper (5 of 7) | A non-boolean `SaveLocalesFolders` value silently means false, allowing traversal into locale folders. | `src/Build/src/ClearPluginAssemblies/Program.cs:16-17,77-79`; paired helper checks |
+| Helper (6 of 7) | No guard prevents `PluginPath` from containing the host output; pruning can delete the host's assemblies and symbols. | `src/Build/src/ClearPluginAssemblies/Program.cs:9-30,89-98`; paired helper checks |
+| Helper (7 of 7) | `NopClear` interpolates build-path values into a shell command. Double quotes do not block all shell interpretation (CWE-78). This assumes trusted build paths and is not reachable through ordinary web requests. | `src/Build/ClearPluginAssemblies.proj:16-21` |
+| Admin (1 of 1) | `POST /Admin/Log/LogList` with `length=0` returned HTTP 500 on both snapshots. During model validation, `BaseSearchModel.Page` divided by zero. | `src/Presentation/Nop.Web/Areas/Admin/Controllers/LogController.cs:62-67`; `src/Presentation/Nop.Web.Framework/Models/BaseSearchModel.cs:26,51`; paired admin checks |
 
 ### E22 Leftover references (SC3)
 
-Claim: every remaining match outside this report is intentional, and this report's own matches are records of old values. Source: `git grep --untracked -n -I` on the staged snapshot, before and after this report existed (`E/search/pre-*.txt`, `E/search/post-*.txt`).
+Claim: all matches outside the report are intentional; matches inside it record old values, search patterns or the previous platform. Source: R7 `git grep --untracked -n -I` searches on the staged snapshot before and after the original report (`E/search/pre-*.txt`, `E/search/post-*.txt`, unavailable to this pass). The remediation-run re-audit repeated the same searches from the repository root on the revised working tree, using `-E` for the first two patterns below.
 
-| Search | Matches outside this report (same before and after) | Justification |
+| Search | Matches outside the report (unchanged from R7) | Justification |
 | --- | --- | --- |
-| Exact tokens `net9\.0\|9\.0\.9` | None (before this report: exit code 1; after: matches only inside this report) | — |
-| Framework and package audit `net9\|9\.0\.[0-9]+\|9\.0-alpine` over project, props, targets, `global.json`, `Dockerfile` and runtimeconfig files | `src/Libraries/Nop.Data/Nop.Data.csproj:20` Npgsql 9.0.3 | Kept under the third-party rule (E8) |
-| Documentation pattern for the old product name | `README.md:13`, product line "runs on .NET 9" | Out of scope by plan; listed in Open Items |
+| Exact tokens `net9\.0\|9\.0\.9` | 0 (pre-report R7 search exited 1); post-report matches are inside the report only | — |
+| Framework and package audit `net9\|9\.0\.[0-9]+\|9\.0-alpine` over `*.csproj`, `*.props`, `*.proj`, `*.targets`, `global.json`, `Dockerfile` and `*.runtimeconfig.json` | 1: `src/Libraries/Nop.Data/Nop.Data.csproj:20`, Npgsql 9.0.3 | Kept under the third-party rule (E8) |
+| Documentation pattern `\.NET 9` | 1: `README.md:13`, product line "runs on .NET 9" | Out of scope by plan; listed in Open Items |
 
-Matches inside this report, as matching lines per section: exact-token search, Evidence Appendix 41 and Glossary 1 (42 lines); documentation pattern, At a Glance 1, Scope and Approach 1, Findings by topic 4, Open Items 3 and Evidence Appendix 11 (20 lines). Each records an old value, a search pattern or the previous platform.
+| Audit snapshot | Exact-token lines inside the report | Documentation-pattern lines inside the report |
+| --- | --- | --- |
+| R7 audit of the original report (reported) | Evidence Appendix 41; Glossary 1 (42 total) | At a Glance 1; Scope and Approach 1; Findings by topic 4; Open Items 3; Evidence Appendix 11 (20 total) |
+| Remediation-run re-audit of the revised report | Evidence Appendix 79; Glossary 2 (81 total) | Scope and Approach 1; Findings by topic 2; Open Items 2; Evidence Appendix 11 (16 total) |
 
 SC3a: met; every match outside this report is listed with its justification, and the sets found before and after this report existed are identical. SC3b: not met (one 9.0.x package reference, Npgsql). Helper binary: target framework v10.0 (E5).
 
 ### E23 Host and pipeline prerequisites
 
-Claim: external environments need these tools; the repository holds no pipeline to update. Source: repository root listing (no `.github/workflows`, Azure Pipelines, GitLab, Jenkins, AppVeyor, Travis or Bitbucket file); `Dockerfile:2` (`--platform=$BUILDPLATFORM`); `src/deploy.cmd`; `src/Presentation/Nop.Web/web.config`.
+Claim: the migration-specific prerequisites apply to external environments; Kudu's existing tooling requirements still apply. The repository holds no pipeline to update. Source: repository root listing (no `.github/workflows`, Azure Pipelines, GitLab, Jenkins, AppVeyor, Travis or Bitbucket file); `Dockerfile:2` (`--platform=$BUILDPLATFORM`); `src/deploy.cmd:11–16,41–48,69–75`; `src/Presentation/Nop.Web/web.config`.
 
-| Environment | Requirement |
+| Environment | Migration-specific prerequisite |
 | --- | --- |
 | Build machines and Kudu deployments | .NET SDK 10.0.100 or later |
 | IIS hosts | ASP.NET Core 10 Hosting Bundle (`AspNetCoreModuleV2`, in-process hosting unchanged) |
 | Image builds | Docker with BuildKit |
 | Baseline reproduction only | .NET 9 SDK |
 
+| Unchanged Kudu prerequisite | When required |
+| --- | --- |
+| Node.js on `PATH` | Always. The script fails when `where node` cannot find the executable. |
+| npm for KuduSync installation | When `KUDU_SYNC_CMD` is unset. The script installs KuduSync with npm and fails if the install fails. |
+
 ### E24 Change ledger and changed-set checks
 
-Claim: the delivered snapshot changes exactly the allow-listed files, each with a scope category and reason; the constraint checks hold. Source: `git diff --cached --name-status BASE` after staging (`E/changed-set.txt`); `git diff --cached BASE -U0`.
+Claim: the delivered snapshot changes exactly the allow-listed files, each with a scope category and reason; the changed-set, production-code, project-reference and protected-area checks below hold. Behaviour and binary-contract verdicts are in E1 (K1, K2). Source: R7 staged-snapshot checks `git diff --cached --name-status "$BASE"` (`E/changed-set.txt`) and `git diff --cached "$BASE" -U0`; separate remediation working-tree check below.
 
 Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build, dependency or environment configuration needed on .NET 10; (c) a dependent or test that stopped running because of (a) or (b).
 
@@ -502,8 +948,8 @@ Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build,
 | 8 | src/Libraries/Nop.Core/Nop.Core.csproj | (b) | Four packages joined patch 10.0.16; Azure.Identity forced to 1.17.1 (NU1605); System.Linq.Async forced to 7.0.0 (CS0433). |
 | 9 | src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs | (a) | System.Linq.Async ordering method fails to bind at runtime on net10.0; the framework overload is used instead. |
 | 10 | src/Libraries/Nop.Data/Nop.Data.csproj | (b) | System.Configuration.ConfigurationManager joined patch 10.0.16; Microsoft.Data.SqlClient forced to 6.1.7 (NU1605). |
-| 11 | src/Libraries/Nop.Services/Directory/CountryService.cs | (a) | System.Linq.Async ordering method fails to bind at runtime on net10.0; the framework overload is used instead. |
-| 12 | src/Libraries/Nop.Services/Directory/StateProvinceService.cs | (a) | System.Linq.Async ordering method fails to bind at runtime on net10.0; the framework overload is used instead. |
+| 11 | src/Libraries/Nop.Services/Directory/CountryService.cs | (a) | System.Linq.Async ordering method fails to bind at runtime on net10.0; the framework overload is used instead. That overload still fails on a cold cache (halt, E25). |
+| 12 | src/Libraries/Nop.Services/Directory/StateProvinceService.cs | (a) | System.Linq.Async ordering method fails to bind at runtime on net10.0; the framework overload is used instead. That overload still fails on a cold cache (halt, E25). |
 | 13 | src/Plugins/Nop.Plugin.DiscountRules.CustomerRoles/Nop.Plugin.DiscountRules.CustomerRoles.csproj | (b) | Redeclared plugin target framework moved to net10.0 to match the host it references. |
 | 14 | src/Plugins/Nop.Plugin.DiscountRules.CustomerRoles/Notes.txt | (b), in scope by the prompt | Plugin-authoring template shows net10.0, since a net9.0 plugin cannot reference the net10.0 host (NU1201). |
 | 15 | src/Plugins/Nop.Plugin.ExchangeRate.EcbExchange/Nop.Plugin.ExchangeRate.EcbExchange.csproj | (b) | Redeclared plugin target framework moved to net10.0 to match the host it references. |
@@ -567,7 +1013,291 @@ Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build,
 | Production code (`src/Libraries`, `src/Presentation`, plugin sources) | Only the three ordering lines and their comments; no added type, member, controller action, route registration or view; no `.cshtml` file changed (K3) |
 | Project references | No `ProjectReference` line changed |
 | Protected areas | Nothing under `upgradescripts/`, migrations or `App_Data/`; no `appsettings*.json`, localization resource, `NopVersion.cs` or `plugin.json` changed; `web.config`, `src/deploy.cmd`, `Nop.Web.csproj`, `.dockerignore`, `README.md` and the three compose files unchanged (B3, K6) |
-| Snapshot | Working tree staged; `git diff --quiet` exit 0; no untracked entry apart from a screenshots directory outside the delivery; every diff read against `BASE` |
+| R7 snapshot | R7 staged the working tree; `git diff --quiet` exited 0. Diffs compared the index with `BASE`. The untracked screenshots directory was outside the delivery. |
+| Remediation-run working tree | `git diff --name-status "$BASE"` returned the same 67 paths: 66 modified and this report added. `git status --short` showed only this report modified from the delivered commit. Final staging happens at commit. |
+
+### E25 Directory sorting fails on a cold cache (halt)
+
+Claim: on runtime 10.0.16 the framework async `ThenBy` used by the F1 fix (E10) can fail when display orders tie and the localized-name lookup suspends. After a cache reset, the states list, address form and checkout returned HTTP 500 on the target but not on the baseline. Source: remediation run against H10 (target publish, runtime 10.0.16) and H9 (`BASE` publish, runtime 9.0.23), both SQL Server installations with sample data, en-US the only published language and all localized properties loaded at startup (`X/w/G4a/languages.txt`); cache-clear probes without a restart: script `X/w/G4a/requests.py`, statuses `X/w/G4a/requests.log`, and earlier pre-check `X/lead/cold-states-precheck.txt`; separate paired restart check: `X/lead/restart-first-request.txt`.
+
+| Service method | Sort on the allow-listed line | Reached by |
+| --- | --- | --- |
+| `CountryService.GetAllCountriesAsync`, `src/Libraries/Nop.Services/Directory/CountryService.cs:86-94` | `OrderBy(DisplayOrder)`, then async `ThenBy` on the localized name, inside the cache lambda (line 71) | Address forms (`CustomerController.AddressAdd`); checkout country lists, for billing through `GetAllCountriesForBillingAsync` (line 112) |
+| `StateProvinceService.GetStateProvincesByCountryIdAsync`, `src/Libraries/Nop.Services/Directory/StateProvinceService.cs:121-127` | The same pattern, inside the cache lambda (line 112) | States JSON `country/getstatesbycountryid/` used by address and checkout forms; server-rendered state lists |
+
+| Condition | Why it matters |
+| --- | --- |
+| `languageId > 0` | Storefront callers pass the working language, so an English-only store reaches the sort |
+| Equal display orders | The comparer reads the secondary keys only for ties; all 62 United States states share one display order, and the 249 countries use two (`X/w/G4a/languages.txt`) |
+| The name lookup suspends | `GetLocalizedAsync` (`src/Libraries/Nop.Services/Localization/LocalizationService.cs:576-595`) awaits the working language, the language list and, with two or more published languages, localized values; on a cold cache these read the database |
+| Cold cache | Admin Clear cache triggered the failure. After restart, both English-only hosts returned 200 (first request; 30/30 concurrent); startup reloads language entries. Earlier paired review: first post-restart German request (second published language) failed only on target. Default 60-minute expiry (`src/Libraries/Nop.Core/Configuration/CacheConfig.cs:11`) untested. |
+
+| Request, each first after admin Clear cache | H10 target | H9 baseline |
+| --- | --- | --- |
+| States JSON, `?countryId=237&addSelectStateItem=true` | 500, error page | 200, 63 entries (select item and 62 states), first state "AA (Armed Forces Americas)" |
+| Same request repeated, cache not cleared | 200, the same 63 entries | 200, the same 63 entries |
+| 30 concurrent state requests, three rounds | 29, 30 and 27 of 30 returned 500; the rest 200 | 30 of 30 returned 200 in each round |
+| `/customer/addressadd` as administrator; then repeated | 500; repeat 200 with the address form | 200 with the form; repeat 200 |
+| Guest `/onepagecheckout` with a notebook in the cart; then repeated | 500; repeat 200 with the checkout form | 200 with the form; repeat 200 |
+| Earlier pre-check: states single, repeat, 30 concurrent | 500, 200, 13 of 30 returned 500 | 200, 200, 0 of 30 |
+| `Log` rows matching "Failed to compare two elements" | 14 before (the pre-check's 14 failures), 103 after: 89 new, one per HTTP 500 | 0 before and after |
+
+Each 500 logs `System.InvalidOperationException: Failed to compare two elements in the array.` with an inner `NullReferenceException` at ``System.Linq.AsyncEnumerable.EnumerableSorter`2.Compare``, through `QuickSort` and ``EnumerableSorter`1.SortAsync``, from `StateProvinceService.cs:line 123` (states), `CountryService.cs:line 89` (address) or `GetAllCountriesForBillingAsync` at `CountryService.cs:line 112` (checkout). The new H10 host-log lines (`X/host-h10.log`, excerpt `X/w/G4a/h10-sort-frames.txt`) hold 267 such messages, three per failure; the H9 excerpt `X/w/G4a/h9-sort-frames.txt` is empty. Sources: `X/w/G4a/stack-summary.txt`, `X/w/G4a/h10-first-stack.txt`, `X/w/G4a/sql-before.txt`, `X/w/G4a/sql-after.txt`. Repeats succeed because the abandoned lookup of the failed request still completes and fills the language cache.
+
+Root cause: the framework sorter awaits the primary key computation, then starts the next sorter's computation without awaiting it ([`OrderBy.cs` at v10.0.16](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Linq.AsyncEnumerable/src/System/Linq/OrderBy.cs#L284-L367), line 351: `_next?.ComputeKeysAsync(elements, count, cancellationToken);`). When the secondary key suspends, sorting starts while its key array is still null; the first tie dereferences it and the array sort wraps the `NullReferenceException`. Ix.NET 6.0.3, the baseline sorter, awaits the chained computation ([`OrderedAsyncEnumerable.cs`](https://github.com/dotnet/reactive/blob/ixnet-v6.0.3/Ix.NET/Source/System.Linq.Async/System/Linq/Operators/OrderedAsyncEnumerable.cs#L777-L816), lines 787-789 and 813-815). The defect is [dotnet/runtime#135343](https://github.com/dotnet/runtime/issues/135343), fixed by [PR #135356](https://github.com/dotnet/runtime/pull/135356), merged to `main` for 12.0-preview1 (`X/w/G4a/pr135356.json`). No 10.0.x servicing release contains it; 10.0.16, released 2026-12-08, is the latest. The `Nop.Data` wrapper (E11, E12) is unaffected: its only key is the primary one, which is awaited. Sources: `X/w/G4a/OrderBy.cs`, `X/w/G4a/OrderedAsyncEnumerable.cs`; every link answered `curl -sI` with 200 (`X/w/G4a/links.log`).
+
+Standalone probe (remediation run): `X/w/G4a/probe/Program.cs` targets net9.0 with System.Linq.Async 6.0.3 and net10.0 with the framework library. From `X/w/G4a/probe/`, `bash run-probe.sh` builds it with SDK 10.0.405 (0 warnings, 0 errors, `X/w/G4a/probe-build.log`) and runs both; each exited 0 with every expected outcome met (`X/w/G4a/probe.log`). Input `[2,3,1]`; the secondary key is the negated item.
+
+| Case | Runtime 9.0.23, Ix.NET `ThenByAwait` | Runtime 10.0.16, framework `ThenBy` |
+| --- | --- | --- |
+| Tied primary keys; secondary key suspended until released | Sort waits for the key; `3,2,1` after release | `InvalidOperationException` "Failed to compare two elements in the array.", inner `NullReferenceException` |
+| Tied primary keys; secondary key already complete (the test-suite path) | Not run | `3,2,1` |
+| Suspending key as the only key, descending (the wrapper path) | Not run | `1,2,3`, correct |
+| Secondary key faults after suspending; distinct primary keys | `InvalidDataException` reaches the caller | `1,2,3`; the lookup fault is never observed |
+| Secondary key faults after suspending; tied primary keys | `InvalidDataException` reaches the caller | `InvalidOperationException` with inner `NullReferenceException`; the lookup fault is lost |
+| Keys awaited into a list first, then a synchronous tie-and-key sort | `3,2,1` | `3,2,1` |
+
+A failure in the localized-name lookup, such as a database error, therefore either goes unobserved (no ties) or is replaced by the comparison error (ties); the directory services were not run with a failing lookup.
+
+Why SC1 did not detect it: the 14 F1 tests (E10) run these lines on in-memory SQLite (`src/Tests/Nop.Tests/NopTestConfiguration.cs:23`), whose async methods complete synchronously ([Microsoft.Data.Sqlite async limitations](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/async)), behind an in-process cache (`src/Tests/Nop.Tests/BaseNopTest.cs:274`). Every localized-name key therefore completes synchronously, the probe's passing path. `CanOrderByDescendingAwait` uses a completed primary key only (`src/Tests/Nop.Tests/Nop.Data.Tests/EntityRepositoryTests.cs:311`). The recorded SC1 outcomes stand; the suite never reaches a suspended secondary key.
+
+| Option | Result |
+| --- | --- |
+| Framework `ThenBy` with the async name key (the delivered, allow-listed line) | Fails on a cold cache, as shown above |
+| Keep `ThenByAwait` from System.Linq.Async 7.0.0 | Tried in R3: `MissingMethodException` at runtime (E10, F1) |
+| Keep System.Linq.Async 6.0.3 | Tried: does not compile, CS0433 ambiguity with the framework library (E8) |
+| A synchronous secondary key | Not available: the localized name is exposed only asynchronously; blocking on it changes the allow-listed line and risks thread-pool starvation |
+| Warm, extend or bypass the cache; change callers, endpoints or settings | Outside the allow-list, and settings must keep their meaning (§0.10.1); a warmed cache still expires |
+| Documented runtime switch or 10.0.x servicing release with the fix | No switch was identified; no servicing release contains PR #135356 |
+
+Change that would be needed: in both services, await each localized name into a list of entity and name pairs, then sort that list synchronously by display order and name and return the entities, as in the probe's last row; or adopt a 10.0.x servicing release that contains PR #135356 once published. Either remedy needs this entry's cold-cache requests re-run with ties and asynchronously resolved names, and evidence that a lookup failure reaches the caller.
+
+Invariant unmet: observable behaviour does not change (K1; the §0.10.1 constraint checked by SC1, SC5 and the provider comparison). Directory lists, address forms and checkout fail on a cold cache on the target and not on the baseline, in an English-only store. Earlier review runs reported the same failure on MySQL and PostgreSQL with a second published language, and none on the baseline; this pass did not repeat them, but the cause lies in the runtime sorter, not the database provider. The recorded SC1 and SC5 outcomes do not change, and the case is not an accepted exception.
+
+Decision (AAP §0.10.2): authorise the two-service change outside the allow-list; wait for a 10.0.x servicing release with PR #135356 and re-verify; or keep stores on the baseline runtime until one of these lands. Single-language stores are affected, so limiting the upgrade to them does not avoid the halt.
+
+### E26 SQL Server certificate pinning and Windows sign-in (halts)
+
+Claim: SqlClient 6.1.7 enforces explicit certificate pins on managed SNI and changes the default Windows sign-in flow for interactive Entra SQL connections. Source: the [6.1.7 pinning fix](https://github.com/dotnet/SqlClient/blob/main/release-notes/6.1/6.1.7.md#L14), [6.1.6 broker release note](https://github.com/dotnet/SqlClient/blob/main/release-notes/6.1/6.1.6.md), and the remediation run and code paths below.
+
+**Managed SNI certificate pinning (halt).** Linux SQL Server probes in the remediation run used the same server, local CA bundle (`SSL_CERT_FILE`), `Encrypt=True` and `TrustServerCertificate=False`, with the certificate hostname validated. The BASE and target applications both select their SqlClient package's Unix `net9.0` asset (`X/out-t9/assets/Nop.Web.project.assets.json`, `X/out-t10/assets/Nop.Web.project.assets.json`); the fix applies to that asset on the target runtime.
+
+| Configured `ServerCertificate` | BASE: runtime 9.0.23, SqlClient 6.1.1 | Target: runtime 10.0.16, SqlClient 6.1.7 | Driver control: runtime 10.0.16, SqlClient 6.1.1 |
+| --- | --- | --- | --- |
+| None | Connected | Connected | Connected |
+| Matching certificate | Connected | Connected | Connected |
+| Non-matching certificate | Connected | `SqlException`, TCP error 35; inner `AuthenticationException`: “The certificate provided by the server does not match the certificate provided by the ServerCertificate option.” | Connected |
+| Missing certificate file | Connected | `SqlException`, TCP error 35; inner `AuthenticationException`: “The certificate file specified by the 'ServerCertificate' option could not be loaded or parsed: 'X/tls/nonexistent-fixture.cer'.” | Connected |
+
+Every successful probe also returned `1` for `SELECT 1`. The driver control isolates the change to SqlClient, not the runtime. Source: `X/w/G5/Program.cs`, `X/w/G5/tls-controls.log` and `run.log` in each of `X/w/G5/probe-base/`, `X/w/G5/probe-target/` and `X/w/G5/probe-driver-control/`.
+
+| Installer with raw non-matching pin (remediation run, target first) | Result |
+| --- | --- |
+| Target publish, runtime 10.0.16 | HTTP 200, exit 1, no restart script or saved connection. “Setup failed: An error occurred while creating the database” followed by the pre-login handshake error (TCP error 35). |
+| BASE publish, runtime 9.0.23 | HTTP 200, exit 0, restart script present. Saved the SQL Server connection, created the database and queued 27 plugins. |
+
+Source: `X/tools/nop_install.py`, `X/w/G5/installer-pair.log`, and the redacted request/log excerpts `X/w/G5/installer-u10.log`, `X/w/G5/installer-u9.log`, `X/w/G5/host-u10-install.log` and `X/w/G5/host-u9-install.log`. Neither host was restarted; the one disposable database created was dropped.
+
+| Consumer | Connection path and effect |
+| --- | --- |
+| Primary SQL Server database | `src/Presentation/Nop.Web/Controllers/InstallController.cs:195–208` saves the raw string. `src/Libraries/Nop.Data/DataProviders/BaseDataProvider.cs:58–60` passes it to `MsSqlDataProvider.cs:33–37` in the same directory, which constructs `SqlConnection`. |
+| Existence and creation checks | `MsSqlDataProvider.cs:101–114,122–134` maps connection failures to `false`. The installer reports an inaccessible database or, with create enabled, the error from the `master` connection attempt (`InstallController.cs:210–225`; `MsSqlDataProvider.cs:53–71`). |
+| Installer form fields | `MsSqlDataProvider.cs:269–289` builds the string with `TrustServerCertificate=True` and no pin, so form-built installations are not implicated. Only a raw or later edited connection string carries a pin. |
+| SQL Server distributed cache | `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ServiceCollectionExtensions.cs:214–220` passes the separate cache connection string to `Microsoft.Extensions.Caching.SqlServer` 10.0.16, which uses the same driver. Pin rejection follows from that path; cache operations were not exercised by the installer probe. |
+
+The driver now checks the configured pin on managed SNI even after ordinary chain and hostname checks succeed. Managed SNI is the driver's only network path on Linux, including the container image; on Windows the driver uses native networking unless the `Switch.Microsoft.Data.SqlClient.UseManagedNetworkingOnWindows` switch is set, which the repository does not set (`X/w/G5/managed-switch-grep.log`; driver source `X/w/G5/sqlclient-v6.1.7-factory-Unix.txt`, `X/w/G5/sqlclient-v6.1.7-factory-Windows.txt`). Windows hosts were not tested for pinning. Unchanged behaviour is not met for affected pinned deployments; connections without a pin are not implicated. Before rollout, verify that each configured database or cache pin points to a certificate the process can read and that matches the server; correct stale or unusable pins without weakening validation.
+
+**Windows Entra Interactive SQL cache sign-in (halt).** A cache connection using `Authentication=Active Directory Interactive` with SqlClient's built-in Entra application ID moves from the system browser to the Windows Web Account Manager (WAM) broker. In the [6.1.6 provider source](https://github.com/dotnet/SqlClient/blob/v6.1.6/src/Microsoft.Data.SqlClient/src/Microsoft/Data/SqlClient/ActiveDirectoryAuthenticationProvider.cs#L85-L108), the built-in ID enables WAM regardless of the opt-in flag; a custom ID must opt in. The same branch and Windows-only broker setup (`ActiveDirectoryAuthenticationProvider.cs:647–655`) are present in 6.1.7 and absent in 6.1.1 (`X/w/G5/sqlclient-v6.1.7-provider.txt`, `X/w/G5/sqlclient-v6.1.1-provider.txt`).
+
+| Remediation run evidence | BASE | Target |
+| --- | --- | --- |
+| `Nop.Web` restore graph | SqlClient 6.1.1; neither broker package resolved. | SqlClient 6.1.7 adds `Microsoft.Identity.Client.Broker` 4.84.2, which brings `Microsoft.Identity.Client.NativeInterop` 0.20.6. |
+| Native broker publish files under `runtimes/` | None. | `win-arm64/native/msalruntime_arm64.dll`, `win-x64/native/msalruntime.dll`, `win-x86/native/msalruntime_x86.dll`, `linux-x64/native/libmsalruntime.so`, `osx-arm64/native/msalruntime_arm64.dylib`, `osx-x64/native/msalruntime.dylib`. |
+| Windows sign-in | Not run. | Not run: the remediation host was Linux. The SQL-password installer probes do not exercise this mode. |
+
+Source: `X/out-t9/assets/Nop.Web.project.assets.json`, `X/out-t10/assets/Nop.Web.project.assets.json`, `X/publish-t10/runtimes/` and the inventory in `X/w/G5/broker-assets.log`. Unchanged interactive sign-in behaviour is not met for the affected Windows configuration; sign-in success has not been established. Choose the supported authentication mode and verify an actual cache connection and sign-in on a representative Windows host under its deployed account and sign-in policies. The primary database connection uses the same driver, so a raw database connection string with this mode and ID is affected in the same way. Deployments that do not use the affected authentication mode and client ID are not implicated by this change.
+
+**Decision for affected deployments (AAP §0.10.2).** The required cache package sets the minimum SqlClient version to 6.1.7; the remediation restore with 6.1.1 exited 1 with NU1605 (`X/w/G5/downgrade-control/restore.log`). No source or configuration remedy is allow-listed. Disabling certificate validation is not an option. The opt-in flag does not restore browser sign-in for the built-in ID; that would need a source change that sets a caller-supplied application ID whose registration allows the loopback redirect. Decide whether to proceed after the relevant operator validation, authorise a compatibility change outside the plan, or keep affected deployments on .NET 9. The ordinary SQL Server startup check does not clear either halt. No success criterion exercised a pin or this sign-in mode, so the SC1–SC7 results stand; the unchanged-behaviour invariant is unmet for affected deployments only.
+
+### E27 Package behaviour changes without a permitted remedy
+
+Claim: the new framework and package versions change behaviour that no allow-listed change restores: the Newtonsoft MVC formatter stops reading a JSON body at the model-error limit (halt), failed outbound HTTP requests gain two Information log entries (halt), a non-convertible typed setting now names its value in the startup error, and Facebook sign-in moves from Graph API v14.0 to v22.0. Source: remediation-run probes, scans, startups and host-log snapshots under `X/w/G6b/`, and the linked upstream sources.
+
+**Newtonsoft JSON input stops at the model-error limit (halt).** An in-process test-server probe (remediation run; no network port) registers `AddControllers().AddNewtonsoftJson(o => o.SerializerSettings.ContractResolver = new DefaultContractResolver())` as `AddNopMvc` does, sets `MaxModelValidationErrors = 2` and posts JSON to a `[FromBody]` model with `int`, `bool` and `Guid` fields followed by an `int` field `Later`. From `X/w/G6b/newtonsoft/`, `dotnet run --project Probe.csproj --framework net9.0` and `dotnet run --project Probe.csproj --framework net10.0` both exited 0 (`newtonsoft-9.log`, `newtonsoft-10.log`; source `Program.cs`, `Probe.csproj`).
+
+| JSON body | BASE: runtime 9.0.23, formatter 9.0.9 | Target: runtime 10.0.16, formatter 10.0.16 |
+| --- | --- | --- |
+| Three invalid leading values, then `"Later":42` | 400; 2 model-state errors (one message-only error, one `TooManyModelErrorsException`); model null; `Later` read as 42 | 400; the same 2 errors; model null; `Later` never read |
+| All four values valid | 200; 0 errors; `Later` bound to 42 | 200; 0 errors; `Later` bound to 42 |
+
+[CVE-2026-133292](https://github.com/dotnet/announcements/issues/552) (discussion [dotnet/aspnetcore#71055](https://github.com/dotnet/aspnetcore/discussions/71055)) states that Newtonsoft.Json-based MVC input deserialization continued after the maximum number of model-state errors, letting crafted requests consume excessive CPU (CVSS 7.5, CWE-407). It lists 10.0.0–10.0.15 as affected and 10.0.16 as patched, and names no 9.0 package; the probe shows the BASE package still continuing. The probed package files equal the published ones byte for byte: `X/publish-t10` holds the 10.0.16 file and `X/publish-t9` the 9.0.9 file (SHA-256 in `X/w/G6b/newtonsoft-switch-scan.txt`).
+
+Consumer audit (remediation run): `git grep -niE 'FromBody|ApiController|BindingSource\.Body|Request\.Body|ReadFromJsonAsync' -- 'src/*.cs'` on the delivered snapshot (`X/w/G6b/formatter-consumers.rerun.txt`).
+
+| Consumer | Reach |
+| --- | --- |
+| Global registration | `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ServiceCollectionExtensions.cs:331` adds the formatter for every MVC controller, including those of loaded plugins. No code sets `MaxModelValidationErrors`, so the MVC default of 200 applies. |
+| Core and the 27 bundled plugins | No `[FromBody]`, `[ApiController]`, `BindingSource.Body` or `ReadFromJsonAsync` in production code, so no bundled action binds a JSON body. |
+| Direct body reads | The Brevo, Zettle, PayPal Commerce and Avalara webhook handlers read `Request.Body` with a `StreamReader`, which bypasses the formatter. |
+| Remaining matches | A binder comment (`NopModelBinderProvider.cs:19`) and a unit test asserting that the Nop binder leaves body sources to MVC (`NopModelBinderProviderTests.cs:15`). |
+| Third-party plugins | Any loaded action binding a JSON body with more invalid values than the limit stops reading at the limit. |
+
+Options tried: neither formatter assembly contains an `AppContext` switch (remediation-run scan, `X/w/G6b/newtonsoft-switch-scan.txt`), so no documented runtime switch exists; an earlier 10.0 patch, or 9.0.9 on the target, breaks the one-patch version set, and those 10.0 patches are listed as vulnerable. Restoring the old reading needs a replacement input formatter outside the allow-list, which would reintroduce the advisory's CPU exposure; raising `MaxModelValidationErrors` in `AddNopMvc` only moves the stop point and is also outside the allow-list. Unmet invariant: unchanged observable behaviour (K1) for JSON bodies whose invalid values reach the limit. Status, error count and the null model stay the same, but later values are no longer read, so their setters and converters no longer run. This is a measured change, separate from the unverified third-party source coverage in E16. For a user decision: accept the upstream security hardening, authorise a compatibility change outside the plan, or keep affected deployments on the baseline runtime.
+
+**Failed outbound HTTP requests gain two log entries (halt).** Both running hosts load `Microsoft.Extensions.Http` from their ASP.NET Core shared framework (remediation run, `/proc/<pid>/maps`: `Microsoft.AspNetCore.App/10.0.16` on the target, `Microsoft.AspNetCore.App/9.0.23` on BASE). The [10.0.16 helper](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/Microsoft.Extensions.Http/src/Logging/LogHelper.cs) adds EventId 104 (`RequestFailed`, `RequestPipelineFailed`) at Information, "HTTP request failed after {ElapsedMilliseconds}ms", written with the exception; the [9.0.0 helper](https://github.com/dotnet/runtime/blob/v9.0.0/src/libraries/Microsoft.Extensions.Http/src/Logging/LogHelper.cs) defines only events 100–103. The handlers log it only for an [`HttpRequestException`](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/Microsoft.Extensions.Http/src/Logging/LoggingHttpMessageHandler.cs#L76-L80), so timeouts and cancellations are not logged. Nop.Web configures no `Logging` section, so the default Information level applies.
+
+Paired probe (remediation run): from `X/w/G6b/httplog/`, `dotnet build Probe.csproj -c Release -f net9.0` and `dotnet build Probe.csproj -c Release -f net10.0`, then `dotnet bin/Release/net9.0/Probe.dll` and `dotnet bin/Release/net10.0/Probe.dll`, each exit 0 (`run-net9.0.log`, `run-net10.0.log`, `probe-counts.txt`). The probe keeps the web host's default logging and sends the scheduler's form POST to `/scheduletask/runtask` through the `default` client to a closed loopback port.
+
+| One refused request | BASE: runtime 9.0.23 | Target: runtime 10.0.16 |
+| --- | --- | --- |
+| Caller outcome | `HttpRequestException`, connection refused | Same |
+| Console records | `LogicalHandler[100]`, `ClientHandler[100]` | The same two, then `ClientHandler[104]` and `LogicalHandler[104]`, each with the full exception stack |
+| Console lines | 4 | 39 |
+
+Host logs (remediation run): snapshot copies of the running hosts' console logs, counted by category from each host's last start to the snapshot, 19.4 minutes on BASE and 18.1 minutes on the target (`X/w/G6b/hostlogs/`, `eventid104-counts.txt`). Every outbound request succeeded on both hosts, so neither logged EventId 104.
+
+| Host-log measure | BASE host | Target host |
+| --- | --- | --- |
+| "HTTP request failed after" lines; EventId 104 records | 0; 0 | 0; 0 |
+| Scheduler self-POST (`default` client, `TaskScheduler`) | 23, 71.3 per hour | 22, 73.1 per hour |
+| Admin dashboard news feed (`NopHttpClient`, `HomeModelFactory`) | 9 | 9 |
+| Keep-alive task (`StoreHttpClient`, `KeepAliveTask`) | 3 | 3 |
+| Messages of events 100 and 101 | Same texts on both hosts | Same texts on both hosts |
+
+Earlier paired review runs (not repeated in this pass) observed the same two Information records with exception stacks per failed outbound request. The scheduler self-POST was refused at host startup. In the container, it failed repeatedly because the store URL named a host-published port that the container could not reach.
+
+| Earlier review measure | BASE | Target |
+| --- | --- | --- |
+| Host stdout, EventId 104 records at startup | 0 | 4 |
+| Container stdout, EventId 104 records in about one hour | 0 | 110 |
+| Container log, total lines over the same workload | 3,985 | 5,878 (+47%) |
+
+The store's own log rows were unchanged in those comparisons; `src/Libraries/Nop.Services/ScheduleTasks/TaskScheduler.cs:208-223` catches the scheduler failure on both runtimes. At the remediation run's measured target cadence of 73.1 self-POSTs per hour, two entries per failure would add about 146 records per hour if every call failed. That is a projection, not an observed hourly count.
+
+Halt: unchanged logging (Rule 1, K1) is not met for failed outbound requests. No allow-listed remedy restores the baseline output. Setting `System.Net.Http.HttpClient` to `Warning` through `Logging:LogLevel` requires an out-of-scope configuration change and would also hide events 100 and 101. For a user decision: accept the new entries, authorise a filter and its trade-off, or keep the baseline where unchanged logging is required.
+
+**Typed-setting conversion errors name the value (explained difference).** Paired startup (remediation run): copies of `X/publish-t10` and `X/publish-t9` as `X/w/G6b/bad10` and `X/w/G6b/bad9`, each with an `App_Data/appsettings.json` built from the installed target's file, `ConnectionStrings:DataProvider` set to `foo` and a dummy connection string, started with `dotnet Nop.Web.dll` (`X/w/G6b/startup-bad10.*`, `X/w/G6b/startup-bad9.*`).
+
+| `DataProvider` set to `foo` | BASE: runtime 9.0.23 | Target: runtime 10.0.16 |
+| --- | --- | --- |
+| Exit and listener | Exit 134 after 1.8 s; never listened | Exit 134 after 1.3 s; never listened |
+| Outer message (stderr) | "Failed to convert configuration value at 'ConnectionStrings:DataProvider' to type 'Nop.Data.DataProviderType'." | "Failed to convert configuration value 'foo' at 'ConnectionStrings:DataProvider' to type 'Nop.Data.DataProviderType'." |
+| Inner messages | "foo is not a valid value for DataProviderType." and "Requested value 'foo' was not found." | Same |
+| Origin | `BindApplicationSettings` (`ServiceCollectionExtensions.cs:79`), called from `Program.Main` before the host is built | Same |
+
+The shared-framework binder resource reads `Failed to convert configuration value at '{0}' to type '{1}'.` in 9.0.23 and `Failed to convert configuration value '{0}' at '{1}' to type '{2}'.` in 10.0.16 (`X/w/G6b/binder-resource-strings.txt`); [dotnet/runtime#116677](https://github.com/dotnet/runtime/pull/116677) made the change (`X/w/G6b/binder-pr116677-strings.txt`). The inner messages already named the value on BASE, so the console and the host's stdout log carried it on both runtimes; the new exposure is the outer message, so a sink that records only the exception message now carries the value too. Only non-string settings are converted, so the value is normally a mistyped number, flag or name; a secret appears only if placed in such a setting.
+
+The same change [keeps JSON `null` values as null](https://learn.microsoft.com/en-us/dotnet/core/compatibility/extensions/10.0/configuration-null-values-preserved). A binder probe (remediation run) of the null settings the installer writes (`X/w/G6b/binder/`, `run-net9.0.log`, `run-net10.0.log`; both exit 0) bound `Collation` and `CharacterSet` as `""` on BASE and null on the target, and `SQLCommandTimeout` and `ScheduleTaskRunTimeout` as null on both. Every consumer tests those strings with `string.IsNullOrEmpty` or `string.IsNullOrWhiteSpace` (`MsSqlDataProvider.cs:64`, `MySqlDataProvider.cs:85-89`, `PostgreSqlDataProvider.cs:131-135`, `NopMySql5TypeMap.cs:17-20`), so their meaning is unchanged. By code, not exercised: saving the admin app-settings page rewrites them as `""` on BASE and `null` on the target.
+
+The binder change leaves typed-setting meaning unchanged; the startup diagnostic changed, and by code so does the stored form of two unset settings after an admin save. B3 is not met for the certificate-pin and Windows sign-in configurations described in E26. The binder reads no switch except the global `System.Resources.UseSystemResourceKeys`, which replaces framework messages with resource keys instead of restoring the old text, and no message or logging change is allow-listed. Recorded as an explained difference of error handling (K1).
+
+**Facebook sign-in calls Graph API v22.0 instead of v14.0 (explained difference).** A reflection probe (remediation run) read the three `FacebookDefaults` endpoints, and the matching `FacebookOptions` defaults, from each package (`X/w/G6b/facebook/`; `run-net9.0.log`, `run-net10.0.log`; both exit 0). The probed files equal the plugin's published copies in `X/publish-t9` and `X/publish-t10` (`sha256.txt`).
+
+| `FacebookDefaults` field | BASE: package 9.0.9, runtime 9.0.23 | Target: package 10.0.16, runtime 10.0.16 |
+| --- | --- | --- |
+| `AuthorizationEndpoint` | `https://www.facebook.com/v14.0/dialog/oauth` | `https://www.facebook.com/v22.0/dialog/oauth` |
+| `TokenEndpoint` | `https://graph.facebook.com/v14.0/oauth/access_token` | `https://graph.facebook.com/v22.0/oauth/access_token` |
+| `UserInformationEndpoint` | `https://graph.facebook.com/v14.0/me` | `https://graph.facebook.com/v22.0/me` |
+
+[dotnet/aspnetcore#59387](https://github.com/dotnet/aspnetcore/pull/59387) changed exactly these three fields (`pr59387-defaults.txt`). `src/Plugins/Nop.Plugin.ExternalAuth.Facebook/Infrastructure/FacebookAuthenticationRegistrar.cs:21-46` sets the app credentials, `SaveTokens` and the remote-failure handler but no endpoint, so the package defaults decide the version. Meta's [version table](https://developers.facebook.com/docs/graph-api/changelog/versions) lists v14.0 as available until 17 September 2024 and v22.0 until 20 May 2027 (`meta-versions-extract.txt`). No endpoint override is allow-listed. A real sign-in, token exchange and profile read on v22.0 are unverified; they need a Facebook test app.
+
+### E28 Restore assets of the 48 direct package declarations
+
+Claim: the remediation run resolved all 48 direct declarations at their pinned versions; the table records what each consuming project selected. Source: `git grep -n '<PackageReference' HEAD -- '*.csproj'`, each project's `net10.0` target in `X/out-t10/assets/<Project>.project.assets.json`, `X/out-t10/restore.log`, and `X/publish-t10/runtimes/`. Extractor and full asset paths: `X/w/G2b/extract_assets.py` and `X/w/G2b/restore-assets.json`. `—` means no entry; `_._` is a placeholder. Files on disk establish presence, not runtime use (E18, E19).
+
+| Consuming project | Package | Resolved | Class | Compile | Runtime | Build / buildTransitive | runtimeTargets (RIDs) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Nop.Core | Autofac.Extensions.DependencyInjection | 10.0.0 | Regular | 1: `lib/net8.0/Autofac.Extensions.DependencyInjection.dll` | 1 (same as compile) | — | — |
+| Nop.Core | AutoMapper | 14.0.0 | Regular | 1: `lib/net8.0/AutoMapper.dll` | 1 (same as compile) | — | — |
+| Nop.Core | Azure.Identity | 1.17.1 | Regular | 1: `lib/net8.0/Azure.Identity.dll` | 1 (same as compile) | — | — |
+| Nop.Core | Humanizer | 2.14.1 | Metapackage (dependencies below) | — | — | — | — |
+| Nop.Core | Microsoft.AspNetCore.Mvc.NewtonsoftJson | 10.0.16 | Regular | 1: `lib/net10.0/Microsoft.AspNetCore.Mvc.NewtonsoftJson.dll` | 1 (same as compile) | — | — |
+| Nop.Core | Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation | 10.0.16 | Regular | 1: `lib/net10.0/Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation.dll` | 1 (same as compile) | 1: `buildTransitive/net10.0/Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation.targets` | — |
+| Nop.Core | Microsoft.Extensions.Caching.StackExchangeRedis | 10.0.16 | Regular | 1: `lib/net10.0/Microsoft.Extensions.Caching.StackExchangeRedis.dll` | 1 (same as compile) | — | — |
+| Nop.Core | Microsoft.Extensions.Caching.SqlServer | 10.0.16 | Regular | 1: `lib/net10.0/Microsoft.Extensions.Caching.SqlServer.dll` | 1 (same as compile) | — | — |
+| Nop.Core | Nito.AsyncEx.Coordination | 5.1.2 | Regular | 1: `lib/netstandard2.0/Nito.AsyncEx.Coordination.dll` | 1 (same as compile) | — | — |
+| Nop.Core | System.IO.FileSystem.AccessControl | 5.0.0 | Regular | 1: `ref/netstandard2.0/System.IO.FileSystem.AccessControl.dll` | 1: `lib/netstandard2.0/System.IO.FileSystem.AccessControl.dll` | — | 1: win |
+| Nop.Core | System.Linq.Async | 7.0.0 | Regular | 1: `ref/net10.0/System.Linq.Async.dll` | 1: `lib/net10.0/System.Linq.Async.dll` | — | — |
+| Nop.Data | FluentMigrator | 7.1.0 | Regular | 1: `lib/netstandard2.0/FluentMigrator.dll` | 1 (same as compile) | — | — |
+| Nop.Data | FluentMigrator.Runner | 7.1.0 | Regular | 1: `lib/netstandard2.0/FluentMigrator.Runner.dll` | 1 (same as compile) | — | — |
+| Nop.Data | linq2db | 5.4.1 | Regular | 1: `lib/net6.0/linq2db.dll` | 1 (same as compile) | — | — |
+| Nop.Data | Microsoft.Data.SqlClient | 6.1.7 | Regular | 1: `ref/net9.0/Microsoft.Data.SqlClient.dll` | 1: `lib/net9.0/Microsoft.Data.SqlClient.dll` | — | 2: unix, win |
+| Nop.Data | MySqlConnector | 2.4.0 | Regular | 1: `lib/net9.0/MySqlConnector.dll` | 1 (same as compile) | — | — |
+| Nop.Data | Npgsql | 9.0.3 | Regular | 1: `lib/net8.0/Npgsql.dll` | 1 (same as compile) | — | — |
+| Nop.Data | System.Configuration.ConfigurationManager | 10.0.16 | Regular | 1: `lib/net10.0/System.Configuration.ConfigurationManager.dll` | 1 (same as compile) | 0 (`_._`) | — |
+| Nop.Data | System.Net.NameResolution | 4.3.0 | Framework-supplied (NU1510) | 0 (`_._`) | — | — | win (`_._` only) |
+| Nop.Services | ClosedXML | 0.105.0 | Regular | 1: `lib/netstandard2.1/ClosedXML.dll` | 1 (same as compile) | — | — |
+| Nop.Services | Google.Apis.Auth | 1.70.0 | Regular | 1: `lib/net6.0/Google.Apis.Auth.dll` | 1 (same as compile) | — | — |
+| Nop.Services | HarfBuzzSharp.NativeAssets.Linux | 8.3.1.1 | Native-asset | 0 (`_._`) | 0 (`_._`) | — | 11: linux-arm, linux-arm64, linux-loongarch64, linux-musl-arm, linux-musl-arm64, linux-musl-loongarch64, linux-musl-riscv64, linux-musl-x64, linux-riscv64, linux-x64, linux-x86; `libHarfBuzzSharp.so`: 11/11 in web publish |
+| Nop.Services | MailKit | 4.13.0 | Regular | 1: `lib/net8.0/MailKit.dll` | 1 (same as compile) | — | — |
+| Nop.Services | Markdig | 0.42.0 | Regular | 1: `lib/net9.0/Markdig.dll` | 1 (same as compile) | — | — |
+| Nop.Services | MaxMind.GeoIP2 | 5.3.0 | Regular | 1: `lib/net9.0/MaxMind.GeoIP2.dll` | 1 (same as compile) | — | — |
+| Nop.Services | PdfRpt.Core | 1.5.16 | Regular | 1: `lib/netstandard2.0/PdfRpt.Core.dll` | 1 (same as compile) | — | — |
+| Nop.Services | System.ServiceModel.Http | 8.1.2 | Regular | 1: `ref/net8.0/System.ServiceModel.Http.dll` | 1: `lib/net8.0/System.ServiceModel.Http.dll` | — | — |
+| Nop.Services | SkiaSharp | 3.119.0 | Regular | 1: `ref/net8.0/SkiaSharp.dll` | 1: `lib/net8.0/SkiaSharp.dll` | — | — |
+| Nop.Services | SkiaSharp.NativeAssets.Linux.NoDependencies | 3.119.0 | Native-asset | 0 (`_._`) | 0 (`_._`) | — | 11: linux-arm, linux-arm64, linux-loongarch64, linux-musl-arm, linux-musl-arm64, linux-musl-loongarch64, linux-musl-riscv64, linux-musl-x64, linux-riscv64, linux-x64, linux-x86; `libSkiaSharp.so`: 11/11 in web publish |
+| Nop.Services | Svg.Skia | 3.0.6 | Regular | 1: `lib/net8.0/Svg.Skia.dll` | 1 (same as compile) | — | — |
+| Nop.Services | System.Linq.Dynamic.Core | 1.6.7 | Regular | 1: `lib/net9.0/System.Linq.Dynamic.Core.dll` | 1 (same as compile) | — | — |
+| Nop.Plugin.ExternalAuth.Facebook | Microsoft.AspNetCore.Authentication.Facebook | 10.0.16 | Regular | 1: `lib/net10.0/Microsoft.AspNetCore.Authentication.Facebook.dll` | 1 (same as compile) | — | — |
+| Nop.Plugin.Misc.AzureBlob | Azure.Storage.Blobs | 12.24.0 | Regular | 1: `lib/net8.0/Azure.Storage.Blobs.dll` | 1 (same as compile) | — | — |
+| Nop.Plugin.Misc.Brevo | brevo_csharp | 1.0.0 | Regular | 1: `lib/netstandard2.0/brevo_csharp.dll` | 1 (same as compile) | — | — |
+| Nop.Plugin.MultiFactorAuth.GoogleAuthenticator | GoogleAuthenticator | 3.2.0 | Regular | 1: `lib/netstandard2.0/Google.Authenticator.dll` | 1 (same as compile) | — | — |
+| Nop.Plugin.Tax.Avalara | Avalara.AvaTax | 23.5.0 | Regular | 1: `lib/netstandard2.0/Avalara.AvaTax.RestClient.dll` | 1 (same as compile) | — | — |
+| Nop.Web.Framework | DeepL.net | 1.15.0 | Regular | 1: `lib/net5.0/DeepL.net.dll` | 1 (same as compile) | — | — |
+| Nop.Web.Framework | FluentValidation.AspNetCore | 11.3.0 | Regular | 1: `lib/net6.0/FluentValidation.AspNetCore.dll` | 1 (same as compile) | — | — |
+| Nop.Web.Framework | Google.Cloud.Translation.V2 | 3.4.0 | Regular | 1: `lib/netstandard2.0/Google.Cloud.Translation.V2.dll` | 1 (same as compile) | — | — |
+| Nop.Web.Framework | LigerShark.WebOptimizer.Core | 3.0.477 | Regular | 1: `lib/net8.0/WebOptimizer.Core.dll` | 1 (same as compile) | 2: `build/LigerShark.WebOptimizer.Core.props`, `build/LigerShark.WebOptimizer.Core.targets` | — |
+| Nop.Web.Framework | WebMarkupMin.AspNetCoreLatest | 2.19.0 | Regular | 1: `lib/net9.0/WebMarkupMin.AspNetCoreLatest.dll` | 1 (same as compile) | — | — |
+| Nop.Web.Framework | WebMarkupMin.NUglify | 2.19.0 | Regular | 1: `lib/netstandard2.0/WebMarkupMin.NUglify.dll` | 1 (same as compile) | — | — |
+| Nop.Tests | FluentAssertions | 7.2.0 | Regular | 1: `lib/net6.0/FluentAssertions.dll` | 1 (same as compile) | — | — |
+| Nop.Tests | Microsoft.Data.Sqlite | 10.0.16 | Metapackage (dependencies below) | 0 (`_._`) | 0 (`_._`) | — | — |
+| Nop.Tests | Microsoft.NET.Test.Sdk | 17.14.1 | Build-only | 0 (`_._`) | 0 (`_._`) | 2: `build/net8.0/Microsoft.NET.Test.Sdk.props`, `build/net8.0/Microsoft.NET.Test.Sdk.targets` | — |
+| Nop.Tests | Moq | 4.20.72 | Regular | 1: `lib/net6.0/Moq.dll` | 1 (same as compile) | — | — |
+| Nop.Tests | NUnit | 4.4.0 | Regular | 2: `lib/net8.0/nunit.framework.dll`, `lib/net8.0/nunit.framework.legacy.dll` | 2 (same as compile) | 1: `build/NUnit.props` | — |
+| Nop.Tests | NUnit3TestAdapter | 5.1.0 | Build-only | — | — | 2: `build/netcoreapp3.1/NUnit3TestAdapter.props`, `build/netcoreapp3.1/NUnit3TestAdapter.targets` | — |
+
+| Metapackage | Resolved dependency | Selected assets |
+| --- | --- | --- |
+| Humanizer | Humanizer.Core 2.14.1 | Compile and runtime: `lib/net6.0/Humanizer.dll`; 48 locale packages supply `Humanizer.resources.dll` satellites |
+| Microsoft.Data.Sqlite | Microsoft.Data.Sqlite.Core 10.0.16 | Compile and runtime: `lib/net8.0/Microsoft.Data.Sqlite.dll` |
+| Microsoft.Data.Sqlite | SQLitePCLRaw.bundle_e_sqlite3 2.1.14 | Compile and runtime: `lib/netstandard2.0/SQLitePCLRaw.batteries_v2.dll` |
+| Microsoft.Data.Sqlite | SQLitePCLRaw.core 2.1.14 | Compile and runtime: `lib/netstandard2.0/SQLitePCLRaw.core.dll` |
+| Microsoft.Data.Sqlite | SQLitePCLRaw.provider.e_sqlite3 2.1.14 | Compile and runtime: `lib/net6.0/SQLitePCLRaw.provider.e_sqlite3.dll` |
+| Microsoft.Data.Sqlite | SQLitePCLRaw.lib.e_sqlite3 2.1.14 | 22 native RID entries; `libe_sqlite3.so` for linux-x64 and linux-musl-x64 in test output only, not web publish. `buildTransitive/net9.0/SQLitePCLRaw.lib.e_sqlite3.targets` |
+
+### E29 Pre-existing integration, plugin and logging defects
+
+Claim: Paired QA observed the same defects on BASE and the target; they are recorded, not fixed (Rule 1). Source: Paired runtime QA and the repository locations below, checked at both commits (`X/w/G8b/source-check.tsv`). The remediation run spot-checked existing hosts; it did not repeat external-account, outage or verbose-logging tests.
+
+| Area | Item | Location |
+| --- | --- | --- |
+| Security — high | Hosting logs full query strings, including password-recovery tokens and customer GUIDs, at Information. When the application writes a log row, it keeps the query in `Log.PageUrl` and the verbatim Referer in `Log.ReferrerUrl`. | `Microsoft.AspNetCore.Hosting.Diagnostics[1]`/`[2]`; remediation run: both hosts returned 302 and logged both synthetic values (`X/w/G8b/recovery-info.log`). `src/Libraries/Nop.Services/Logging/DefaultLogger.cs:76–77`; `src/Libraries/Nop.Core/WebHelper.cs:92–99`, `src/Libraries/Nop.Core/WebHelper.cs:120–133`; `src/Libraries/Nop.Services/Messages/MessageTokenProvider.cs:1313`. |
+| Security — high | At Trace and Debug, respectively, `ControllerActionInvoker[102]` and `DefaultViewComponentInvoker[1]` log model `ToString()` output: account and proxy passwords, installer admin password and connection string, Facebook/Brevo/Avalara/PayPal secrets, and Google Authenticator secret and codes. Never enable Debug/Trace logging in production. | `src/Presentation/Nop.Web/Models/Customer/LoginModel.cs:27`; `src/Presentation/Nop.Web/Models/Customer/RegisterModel.cs:38–45`; `src/Presentation/Nop.Web/Models/Customer/ChangePasswordModel.cs:10–23`; `src/Presentation/Nop.Web/Models/Install/InstallModel.cs:20–47`; `src/Presentation/Nop.Web/Areas/Admin/Models/Settings/SettingModel.cs:27`; `src/Plugins/Nop.Plugin.ExternalAuth.Facebook/Models/ConfigurationModel.cs:15`; `src/Plugins/Nop.Plugin.Misc.Brevo/Models/ConfigurationModel.cs:33`; `src/Plugins/Nop.Plugin.Tax.Avalara/Models/Configuration/ConfigurationModel.cs:46`; `src/Plugins/Nop.Plugin.Payments.PayPalCommerce/Models/Admin/ConfigurationModel.cs:56`; `src/Plugins/Nop.Plugin.MultiFactorAuth.GoogleAuthenticator/Models/AuthModel.cs:11–14`; `src/Plugins/Nop.Plugin.MultiFactorAuth.GoogleAuthenticator/Models/TokenModel.cs:12`. |
+| Privacy — medium | At Debug, `DefaultViewComponentInvoker[1]` logs customer names, emails, phone numbers and addresses from header, cart and checkout models; `DefaultLinkGenerator[100]` logs the recovery token and customer GUID during link generation. | `src/Presentation/Nop.Web/Models/Common/HeaderLinksModel.cs:6–9`; `src/Presentation/Nop.Web/Models/ShoppingCart/ShoppingCartModel.cs:10–41`; `src/Presentation/Nop.Web/Models/Checkout/OnePageCheckoutModel.cs:5–13`; `src/Presentation/Nop.Web/Models/Common/AddressModel.cs:20–83`; `src/Libraries/Nop.Services/Messages/MessageTokenProvider.cs:1313`. |
+| Privacy — low | When enabled, the failed-login activity comment stores the attempted email address, including mistyped or unknown addresses, against the guest customer. | `src/Presentation/Nop.Web/Controllers/CustomerController.cs:510–511`; `src/Libraries/Nop.Services/Logging/CustomerActivityService.cs:94–97`, `src/Libraries/Nop.Services/Logging/CustomerActivityService.cs:115–131`. |
+| Facebook | A forged-state `/signin-facebook` callback returned an empty HTTP 500 because `OnRemoteFailure` dereferences null `context.Properties`. | `src/Plugins/Nop.Plugin.ExternalAuth.Facebook/Infrastructure/FacebookAuthenticationRegistrar.cs:36–43`. |
+| Facebook | A previously accepted data-deletion `signed_request` can be replayed; the callback validates the signature but does not check `expires`. | `src/Plugins/Nop.Plugin.ExternalAuth.Facebook/Controllers/FacebookDataDeletionController.cs:62–108`. |
+| ECB rates | Admin live rates waited 100 seconds on an unreachable ECB endpoint, with no retry or circuit breaker. The failure misleadingly appeared as an unsupported primary currency for the tested non-euro currency. | `src/Plugins/Nop.Plugin.ExchangeRate.EcbExchange/EcbExchangeRateProvider.cs:69–70`, `src/Plugins/Nop.Plugin.ExchangeRate.EcbExchange/EcbExchangeRateProvider.cs:100–111`; `src/Presentation/Nop.Web/Areas/Admin/Controllers/CurrencyController.cs:80–92`. |
+| ECB rates | The feed parser reads `1,5` as 15 and accepts negative rates, including parentheses notation. The client does not decompress gzip; an HTML page without the expected feed nodes triggers a logged null-reference exception. | `src/Plugins/Nop.Plugin.ExchangeRate.EcbExchange/EcbExchangeRateProvider.cs:69–102`; `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ServiceCollectionExtensions.cs:445`; `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/HttpClientBuilderExtensions.cs:16–25`. |
+| EU VAT | Saving a changed VAT number on `/customer/info` waited 60 seconds when VIES was unreachable. | `src/Presentation/Nop.Web/Controllers/CustomerController.cs:1277–1285`; `src/Libraries/Nop.Services/Tax/CheckVatService.cs:116–132`. |
+| EU VAT | The NewVATSubmitted email shows the submitted VAT number in “Received name,” not the name returned by VIES. | `src/Presentation/Nop.Web/Controllers/CustomerController.cs:864–868`, `src/Presentation/Nop.Web/Controllers/CustomerController.cs:1284–1290`; `src/Libraries/Nop.Services/Messages/WorkflowMessageService.cs:2535–2539`; `src/Libraries/Nop.Services/Installation/InstallRequiredData.cs:843–845`. |
+| Mail | The default email account is installed with `MaxNumberOfEmails` set to zero, so the queue sends nothing until an administrator saves a positive limit. | `src/Libraries/Nop.Services/Installation/InstallRequiredData.cs:694–709`; `src/Libraries/Nop.Services/Messages/QueuedMessagesSendTask.cs:51`; `src/Presentation/Nop.Web/Areas/Admin/Validators/Messages/EmailAccountValidator.cs:19–20`. |
+| Mail | The app sets no SMTP timeout. When the server accepted a connection but did not greet, the send task waited for MailKit’s 120-second timeout. | `src/Libraries/Nop.Services/Messages/SmtpBuilder.cs:120–135`. |
+| Redis cache | Clear cache in Redis mode invokes `FLUSHDB` and fails unless admin mode (`allowAdmin`) is enabled. | `src/Presentation/Nop.Web/Areas/Admin/Controllers/CommonController.cs:382–386`; `src/Libraries/Nop.Services/Caching/RedisCacheManager.cs:80–84`; `src/Libraries/Nop.Services/Caching/RedisConnectionWrapper.cs:200–210`. |
+| Redis cache | A Redis outage returned HTTP 500 for every request tested in Redis cache mode. There is no local fallback; requests recovered once Redis returned. | `src/Presentation/Nop.Web.Framework/Infrastructure/NopStartup.cs:112–116`; `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:111–117`, `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:161–177`. |
+| Redis cache | An unreachable Redis server aborted startup in Redis cache mode while the host was loading common settings. | `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ApplicationBuilderExtensions.cs:224–231`; `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ServiceCollectionExtensions.cs:223–228`; `src/Libraries/Nop.Services/Configuration/SettingService.cs:496–502`. |
+| SQL Server cache | Enabling SQL Server distributed cache does not create its table. The tested hosts aborted at startup until it was provisioned; dropping it while running made requests return HTTP 500. | `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ServiceCollectionExtensions.cs:214–221`; `src/Libraries/Nop.Services/Caching/MsSqlServerCacheManager.cs:23–29`; `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:111–117`. |
+| Admin forms | In paired tests, multi-submit forms using `FormValueRequired` returned 404 for all but one action with `Accept-Encoding: identity`. The reachable action varied across restarts; browser requests with compression accepted all tested buttons. | `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:198`, `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:232`, `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:251`, `src/Presentation/Nop.Web/Areas/Admin/Controllers/EmailAccountController.cs:270`; `src/Presentation/Nop.Web.Framework/Controllers/FormValueRequiredAttribute.cs:55–82`. |
+| Scheduling | `POST /scheduletask/runtask` accepts anonymous requests without an antiforgery token. Admin `RunNow` requires permission but can execute via GET without an antiforgery token. | `src/Presentation/Nop.Web/Controllers/ScheduleTaskController.cs:21–32`; `src/Libraries/Nop.Services/ScheduleTasks/ScheduleTaskService.cs:62–68`; `src/Presentation/Nop.Web/Areas/Admin/Controllers/ScheduleTaskController.cs:110–119`. Remediation run: both hosts returned HTTP 204 with no task specified (`X/w/G8b/scheduler-no-task.log`). |
+| Plugin startup | `WebAppTypeFinder` enumerates `ConcurrentDictionary` values; equal startup orders and route priorities have no tie-breaker. Across starts the `IThumbService` winner (AzureBlob or CloudflareImages), Omnisend admin form URL and admin menu order varied. | `src/Libraries/Nop.Core/Infrastructure/WebAppTypeFinder.cs:23`, `src/Libraries/Nop.Core/Infrastructure/WebAppTypeFinder.cs:237`; `src/Libraries/Nop.Core/Infrastructure/NopEngine.cs:112–121`; `src/Plugins/Nop.Plugin.Misc.AzureBlob/Infrastructure/PluginNopStartup.cs:24–46`; `src/Plugins/Nop.Plugin.Misc.CloudflareImages/Infrastructure/PluginNopStartup.cs:26–48`; `src/Presentation/Nop.Web.Framework/Mvc/Routing/RoutePublisher.cs:41–50`; `src/Plugins/Nop.Plugin.Misc.Omnisend/Infrastructure/RouteProvider.cs:17–31`; `src/Presentation/Nop.Web/Infrastructure/RouteProvider.cs:797`; `src/Presentation/Nop.Web.Framework/Infrastructure/NopStartup.cs:310–318`; `src/Presentation/Nop.Web.Framework/Menu/AdminMenu.cs:1077–1081`; `src/Libraries/Nop.Services/Events/EventPublisher.cs:20–30`. |
+| Plugin: Brevo | Admin error bars did not appear: newlines in API errors inserted through `Html.Raw` break the notification script’s string literal. | `src/Plugins/Nop.Plugin.Misc.Brevo/Controllers/BrevoController.cs:154–160`; `src/Presentation/Nop.Web/Areas/Admin/Views/Shared/Notifications.cshtml:16–20`. |
+| Plugin: Zettle | Configuration errors direct the operator to the log, but the account lookup disables error logging; no corresponding `Log` row was written. | `src/Plugins/Nop.Plugin.Misc.Zettle/Controllers/ZettleAdminController.cs:112–122`; `src/Plugins/Nop.Plugin.Misc.Zettle/Services/ZettleService.cs:98–120`, `src/Plugins/Nop.Plugin.Misc.Zettle/Services/ZettleService.cs:772–775`. |
+| Plugin: Avalara | The configuration page raises a script error when it calls `setOptions` on an undefined country selector. | `src/Plugins/Nop.Plugin.Tax.Avalara/Views/ItemClassification/_ItemClassificationConfiguration.cshtml:28–39`. |
+| Plugin: AzureBlob | Unreachable storage returned HTTP 500 on product pages after about 25 seconds despite Azure SDK retries; the plugin has no fallback to local thumbnails. | `src/Plugins/Nop.Plugin.Misc.AzureBlob/Services/AzureThumbService.cs:51–80`, `src/Plugins/Nop.Plugin.Misc.AzureBlob/Services/AzureThumbService.cs:96–108`. |
+| Plugin: CloudflareImages | Failed thumbnail uploads are swallowed without an application log entry; product images disappear. | `src/Plugins/Nop.Plugin.Misc.CloudflareImages/Services/CloudflareImagesHttpClient.cs:81–91`; `src/Plugins/Nop.Plugin.Misc.CloudflareImages/Services/CloudflareThumbService.cs:77–89`. |
+| Plugin: Avalara | The tax SDK path sets no application timeout; a stalled call waited the full 900 seconds allowed by the test proxy. | `src/Plugins/Nop.Plugin.Tax.Avalara/Services/AvalaraTaxManager.cs:1841–1859`. |
+| Plugin webhooks | Zettle, PayPal Commerce, Brevo and Avalara returned HTTP 200 for tested malformed or unauthenticated deliveries instead of surfacing rejection. Avalara item classification lacks a signature check and logs request headers at Information. | `src/Plugins/Nop.Plugin.Misc.Zettle/Controllers/ZettleWebhookController.cs:25–30`; `src/Plugins/Nop.Plugin.Payments.PayPalCommerce/Controllers/PayPalCommerceWebhookController.cs:28–33`; `src/Plugins/Nop.Plugin.Misc.Brevo/Controllers/BrevoWebhookController.cs:25–30`; `src/Plugins/Nop.Plugin.Tax.Avalara/Controllers/AvalaraWebhookController.cs:25–30`; `src/Plugins/Nop.Plugin.Tax.Avalara/Services/AvalaraTaxManager.cs:1771–1804`. |
+| Plugin resilience | The tested Omnisend, Zettle, UPS, PayPal Commerce, Brevo and CloudflareImages calls made one attempt; the plugin paths have no retry policy or circuit breaker. | `src/Plugins/Nop.Plugin.Misc.Omnisend/Services/OmnisendHttpClient.cs:101`; `src/Plugins/Nop.Plugin.Misc.Zettle/Services/ZettleHttpClient.cs:110`; `src/Plugins/Nop.Plugin.Shipping.UPS/API/Rates/RateClient.cs:172`; `src/Plugins/Nop.Plugin.Payments.PayPalCommerce/Services/PayPalCommerceHttpClient.cs:128`; `src/Plugins/Nop.Plugin.Misc.Brevo/Services/MarketingAutomationHttpClient.cs:54`; `src/Plugins/Nop.Plugin.Misc.CloudflareImages/Services/CloudflareImagesHttpClient.cs:57`. |
 
 ## Glossary
 
@@ -576,7 +1306,7 @@ Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build,
 | SDK | The .NET software development kit that builds the solution; `global.json` selects its version |
 | TFM (target framework) | The framework a project compiles for, here net9.0 before and net10.0 after |
 | Runtime, shared framework | The installed .NET and ASP.NET Core libraries a running application loads, here 9.0.23 and 10.0.16 |
-| Patch line | One 10.0.x release shared by all Microsoft and System packages, here 10.0.16 |
+| Patch line | One 10.0.x release shared by the seven Microsoft and System package references that were on 9.0.9, here 10.0.16 |
 | NU1605, NU1510, NU1201 | NuGet codes: a package downgrade that fails restore; a reference to a package the framework already supplies; a project referencing a project with an incompatible target |
 | ASPDEPR codes | ASP.NET Core 10 obsolescence warnings for APIs that still work |
 | CS0433 | Compiler error: the same type is defined in two referenced assemblies |
@@ -587,7 +1317,8 @@ Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build,
 | B1–B6, K1–K6, A1–A5 | The preserved behaviours, constraints and assumptions in the coverage matrix (E1) |
 | F1–F3 | The three .NET 10 failure classes: async sorting binding, query translation, SQLite literals |
 | `BASE` | The commit measured as the untouched baseline |
-| Evidence directory `E` | Location outside the repository holding raw logs and outputs |
+| Evidence directory `E` | Location outside the repository holding original run logs and outputs |
+| Remediation run | Measurement made after R7 on the delivered snapshot, with evidence in directory `X` outside the repository |
 | Characterisation test | A test added to pin existing behaviour so a difference becomes visible |
 | Halt | A case left unfixed because no permitted change resolves it, recorded for a user decision |
 | Copy-local plugin | A plugin that ships its own third-party package assemblies in its folder |
