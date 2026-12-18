@@ -2,7 +2,7 @@
 
 ## 1.1 Project Overview
 
-This project moves nopCommerce 4.90 from .NET 9 to .NET 10 without changing the application version, database schema or plugin API. It covers the storefront, the admin area, the three core libraries, the 27 bundled plugins, the plugin-pruning build helper, the test suite and the Alpine container image. Operators get a supported runtime, because .NET 9 support ended on 10 November 2026. The changes are limited to the platform: 30 framework declarations, the SDK pin, two image tags, ten package versions, five forced source lines and one characterisation test. `NET10_UPGRADE_REPORT.md` records every change, verdict and open decision.
+This project moves nopCommerce 4.90 from .NET 9 to .NET 10 without changing the application version, database schema or plugin API. It covers the storefront, the admin area, the three core libraries, the 27 bundled plugins, the plugin-pruning build helper, the test suite and the Alpine container image. Operators get a supported runtime, because .NET 9 support ended on 10 November 2026. The changes are limited to the platform: 30 framework declarations, the SDK pin, two image tags, ten package versions, five forced source lines and one characterisation test, plus 1,788 edge-case test cases that a human review requested. `NET10_UPGRADE_REPORT.md` records every change, verdict and open decision.
 
 ## 1.2 Completion Status
 
@@ -26,7 +26,7 @@ pie title Project Completion — 60.6% Complete
 
 - ✅ All 30 framework declarations, the SDK pin (10.0.100), both Alpine images and the build helper target .NET 10. No `net9.0` token remains outside `NET10_UPGRADE_REPORT.md`.
 - ✅ Seven Microsoft and System packages share patch 10.0.16. Three packages were forced to new versions; none was added or removed.
-- ✅ The Release build has 0 errors. Of 1,061 tests, 1,053 pass, 0 fail and 8 are skipped by design: the .NET 9 result plus one new passing test.
+- ✅ The Release build has 0 errors. All 1,061 earlier tests keep their results: 1,053 pass and 8 are skipped by design, the .NET 9 result plus one new passing test. Of 1,788 new edge-case tests, 1,777 pass and 11 fail only on .NET 10, reproducing recorded halts.
 - ✅ Publish produces a net10.0 host, and a SQL Server install loads all 27 plugins on runtime 10.0.16.
 - ✅ Storefront, catalog, search, admin sign-in, the dashboard and runtime-compiled plugin views work on a live install.
 - ✅ SQL Server, MySQL and PostgreSQL installs match the .NET 9 baseline on schema shape, plugins, pages and catalog results.
@@ -35,14 +35,14 @@ pie title Project Completion — 60.6% Complete
 
 ## 1.4 Critical Unresolved Issues
 
-5 of 7 success criteria are not met, and all 14 compatibility halts still await an owner decision. The first three rows block release (Section 5.2).
+5 of 7 success criteria are not met, and all 15 compatibility halts still await an owner decision. The first three rows block release (Section 5.2).
 
 | Issue | Impact | Owner | ETA |
 |---|---|---|---|
 | Directory sorting fails on a cold cache (1 halt) | The first states-list, address-form or checkout request after a cache clear or 60-minute expiry returns HTTP 500. Under Redis or SQL Server distributed caching the failures persist | Backend lead | 10h after decision |
 | Storefront CPU and latency regression (1 halt) | Server CPU per storefront page +15–37%; cart median response time +22–45%; throughput −20 to −28% | Platform / performance | 24h |
 | Plugins precompiled for .NET 9 that call `OrderByDescendingAwait` (1 halt) | Fail with `MissingMethodException`; third-party plugin binaries must be recompiled | Plugin owners | 8h |
-| Sorting-helper contract (3 halts) | A null key selector, a pre-cancelled token and allocations now behave differently | Backend lead | 4h |
+| Async-helper contracts (4 halts) | A null key selector, a pre-cancelled token, allocations and a list changed during enumeration now behave differently; edge-case tests reproduce all but allocations | Backend lead | 4h |
 | SQL Server driver 6.1.7 (2 halts) | Certificate pins are now enforced; interactive Windows Entra sign-in now goes through the WAM broker | DBA / operations | 12h |
 | Package behaviour changes (4 halts) | Newtonsoft input stops at the model-error limit; extra outbound-failure log entries; settings save format changes; Facebook Graph v22 | Application owner | 12h |
 | Cryptography assembly missing from 5 copy-local plugin folders (1 halt, criterion 4) | These plugins load the assembly from the shared framework | Build owner | 4h |
@@ -86,7 +86,7 @@ pie title Project Completion — 60.6% Complete
 | Integration and observability parity | 16 | ECB, VIES, the Facebook challenge, widgets, SMTP, the scheduler, Redis and SQL Server distributed caches, Lucene, the Log table and container logs |
 | Performance measurement and root cause | 16 | Paired load, latency, CPU and JIT profiling, with the regression traced to expression compilation under TieredPGO |
 | Compatibility-halt analysis | 16 | Root cause, evidence and options for the sorting, SQL Server driver and package-behaviour halts |
-| Upgrade record (`NET10_UPGRADE_REPORT.md`) | 16 | At a Glance, findings, Open Items, 32 evidence entries, a Change Ledger covering 67 files and 135 recorded pre-existing issues |
+| Upgrade record (`NET10_UPGRADE_REPORT.md`) | 16 | At a Glance, findings, Open Items, 33 evidence entries, a Change Ledger covering 100 files and 135 recorded pre-existing issues |
 | **Total** | **206** | |
 
 ## 2.2 Remaining Work Detail
@@ -97,13 +97,13 @@ pie title Project Completion — 60.6% Complete
 | Decide and apply the storefront CPU and latency remedy (TieredPGO switch or code change), then re-measure against the baseline | 24 | High |
 | List, recompile and smoke-test third-party plugins precompiled for .NET 9, including how clients handle the new 401/403 API responses | 8 | High |
 | Add the missing cryptography assembly to the five copy-local plugin folders and re-check criterion 4 | 4 | Medium |
-| Decide on the sorting-helper behaviour for null keys, cancellation and allocations, then fix or accept it | 4 | Medium |
+| Decide on the async-helper behaviour for null keys, cancellation, allocations and list changes during enumeration, then fix or accept it | 4 | Medium |
 | Verify SQL Server certificate pins and Entra sign-in modes for database and cache connections | 12 | Medium |
 | Decide on the package behaviour changes (Newtonsoft limit, outbound-failure logging, settings save format) and test Facebook Graph v22 sign-in in a sandbox | 12 | Medium |
 | Sandbox tests for the 11 plugins that need external accounts | 24 | Medium |
 | Hosting and upgrade paths: IIS with the ASP.NET Core 10 Hosting Bundle, a 4.80 → 4.90 upgrade on three providers, MySQL Compose with native AIO | 16 | Medium |
 | Staging deployment and cutover: build servers on SDK 10.0.100+, image registry, rollback plan, production smoke test | 8 | Medium |
-| Make the characterisation test database-independent and use a key that changes the order | 3 | Low |
+| Move the characterisation test into the database-independent wrapper fixture, which already holds the order-changing key case | 3 | Low |
 | Evaluate Npgsql 10 with a PostgreSQL provider comparison | 8 | Low |
 | Decide whether to accept criteria 5 and 6 as written; update the `README.md` product line | 1 | Low |
 | **Total** | **134** | |
@@ -112,26 +112,26 @@ The storefront performance remedy has the widest range (16–40h, low confidence
 
 # 3. Test Results
 
-The command is `dotnet test src/Tests/Nop.Tests` on SDK 10.0.405 and runtime 10.0.16 at HEAD. It ran 1,061 tests: 1,053 passed, 0 failed and 8 were skipped, in 49.7 s. No coverage tool is configured. The Release solution build finished with 0 errors and 54 warnings.
+The command is `dotnet test src/Tests/Nop.Tests` on SDK 10.0.405 and runtime 10.0.16 at HEAD. Three runs each ran 2,849 tests: 2,830 passed, 11 failed and 8 were skipped, with identical outcomes, in 49.6–50.9 s; `dotnet test` exits 1 because of the 11 failures. No coverage tool is configured. The Release solution build finished with 0 errors and 54 warnings.
 
 | Area / Category | Framework | Tests | Passed | Failed | Coverage | What This Proves |
 |---|---|---|---|---|---|---|
-| Data access and async LINQ wrapper (`Nop.Data.Tests`) | NUnit 4.4 | 101 | 101 | 0 | Not configured | Repository CRUD, the SQLite identity helpers and `OrderByDescendingAwait` ordering work on .NET 10 |
-| Core infrastructure: caching, locking, engine (`Nop.Core.Tests`) | NUnit 4.4 | 95 | 87 | 0 (8 skipped) | Not configured | Memory and distributed cache managers, lockers and engine services behave as on .NET 9 |
-| Directory, catalog and localization services | NUnit 4.4 | 97 | 97 | 0 | Not configured | Country and state ordering, product queries and the localization queries that linq2db translates under C# 13 work |
+| Data access and async LINQ wrapper (`Nop.Data.Tests`) | NUnit 4.4 | 346 | 340 | 6 | Not configured | Repository CRUD, the SQLite identity helpers and the async wrappers work on .NET 10; six edge cases reproduce the sorting-helper and list-change halts |
+| Core infrastructure: caching, locking, engine (`Nop.Core.Tests`) | NUnit 4.4 | 632 | 624 | 0 (8 skipped) | Not configured | Memory and distributed cache managers, lockers, engine services, helpers, type converters, the trie and the type finder behave as on .NET 9 |
+| Directory, catalog and localization services | NUnit 4.4 | 536 | 531 | 5 | Not configured | Country and state ordering, currency and measure conversion, price formatting, product queries and the localization queries that linq2db translates under C# 13 work; five edge cases reproduce the cold-cache sorting halt |
 | Orders, discounts, tax, shipping and payments | NUnit 4.4 | 118 | 118 | 0 | Not configured | Order totals, discount rules and the live VAT checks against HMRC and VIES work |
-| Other services: messages, customers, scheduling, export/import and others | NUnit 4.4 | 210 | 210 | 0 | Not configured | Messaging tokens, customer services, scheduled tasks and Excel export/import behave as before |
+| Other services: messages, customers, scheduling, export/import and others | NUnit 4.4 | 651 | 651 | 0 | Not configured | Messaging tokens, customer services, scheduled tasks, Excel and text import, settings, encryption, SEO names, vendors and time zones behave as before |
 | Admin model factories and validators (`Nop.Web.Tests/Admin`) | NUnit 4.4 | 183 | 183 | 0 | Not configured | Admin view models still build and validate |
-| Storefront factories, validators, events and MVC (`Nop.Web.Tests`) | NUnit 4.4 | 257 | 257 | 0 | Not configured | Checkout, address and catalog view models, and the routing helpers, work |
-| **Total** | | **1,061** | **1,053** | **0** | | The same outcomes as the .NET 9 baseline (1,060 tests) plus the new passing test |
+| Storefront factories, validators, events and MVC (`Nop.Web.Tests`) | NUnit 4.4 | 383 | 383 | 0 | Not configured | Checkout, address and catalog view models, the routing helpers, card validation and invariant number binding work |
+| **Total** | | **2,849** | **2,830** | **11** | | The earlier 1,061 tests keep the .NET 9 baseline outcomes (1,060 tests plus the new passing test); every edge-case test passes on .NET 9, and the 11 failures reproduce recorded halts |
 
 The 8 skipped tests are in `ConcurrentTrieTests`, which carries `[Ignore]` attributes for profiling and expensive concurrency runs. They are skipped on .NET 9 as well.
 
 **Not covered — test these before release:**
 
-- **Directory sorting on a cold cache.** No test reproduces the HTTP 500 that the first states-list, address-form or checkout request returns after a cache clear or expiry. The suite's synchronous database calls never let the localized-name lookup suspend.
-- **Sorting-helper edge cases.** Nothing tests `OrderByDescendingAwait` with a null key selector or a pre-cancelled token. `CanOrderByDescendingAwait` uses an identity key, so it would still pass if the key were ignored.
-- **Database engines.** The SQL Server, MySQL and PostgreSQL `TestCase` rows (75 cases) return early because the test connection strings are empty. They pass without touching a database engine.
+- **Directory sorting on a cold cache.** Five service-level edge-case tests whose localized-name lookup suspends reproduce the sorting failure. No test reproduces the HTTP 500 that the first states-list, address-form or checkout request returns after a cache clear or expiry, or the persistent failures under distributed caching.
+- **Sorting-helper allocations.** Edge-case tests now cover a null key selector, a pre-cancelled token and a key that changes the order, but nothing measures the wrapper's extra allocations.
+- **Database engines.** The SQL Server, MySQL and PostgreSQL `TestCase` rows (150 cases) return early because the test connection strings are empty. They pass without touching a database engine.
 - **Plugins that need external accounts.** No test covers Avalara, Azure Blob, Brevo, Google Authenticator, Omnisend, PayPal, Zettle, Power BI, Dynamics 365, Cloudflare Images or UPS.
 - **Performance.** No automated benchmark guards storefront CPU or latency.
 - **Hosting and upgrade paths.** Nothing tests IIS hosting, the container image or a database upgrade from 4.80 or earlier.
@@ -164,15 +164,15 @@ The 8 skipped tests are in `ConcurrentTrieTests`, which carries `[Ignore]` attri
 | Platform pins and templates | 30 declarations net10.0, SDK 10.0.100, `LangVersion` 13.0, two image tags, helper rebuilt, 24 templates; byte-exact outside the tokens | ✅ Pass | 100% | `src/Directory.Build.props:3,8`, `global.json`, `Dockerfile:2,36`, `src/Build/ClearPluginAssemblies.dll` |
 | Package alignment | The one-patch search returns exactly 7 lines on 10.0.16; 3 forced minimums; nothing added or removed | ✅ Pass | 100% | `Nop.Core.csproj:20-23`, `Nop.Data.csproj:21`, `Nop.Tests.csproj:16` |
 | Forced source fixes | Five allow-listed lines with their comments; the .NET 9 result restored | ⚠ Partial | 80% | Lines applied exactly. The cold-cache sort failure and the sorting-helper contract changes remain (`CountryService.cs:92`, `StateProvinceService.cs:125`) |
-| Characterisation test | Order-sensitive test, no database needed | ⚠ Partial | 90% | Passes (`EntityRepositoryTests.cs:305-315`), but its fixture needs SQLite |
-| Criterion 1 — test equivalence | Every baseline outcome kept, and the new test passes | ✅ Pass | 100% | 1,061 / 1,053 / 8 skipped / 0 failed |
+| Characterisation test | Order-sensitive test, no database needed | ⚠ Partial | 90% | Passes (`EntityRepositoryTests.cs:305-315`), but its fixture needs SQLite; the order-changing key case runs without a database in `AsyncIEnumerableExtensionsOrderingTests.cs` |
+| Criterion 1 — test equivalence | Every baseline outcome kept, and the new test passes | ✅ Pass | 100% | All 1,061 earlier tests keep their outcomes; suite 2,849 / 2,830 / 8 skipped / 11 failed, the failures being edge-case halt reproductions that pass on the baseline |
 | Criterion 2 — build | 2a: 0 errors. 2b: no new warning category | ⚠ 2a pass, 2b fail | 50% | 54 warnings in 5 new categories |
 | Criterion 3 — leftover references | 3a: every match justified. 3b: no 9.0.x reference | ⚠ 3a pass, 3b fail | 50% | Only `Nop.Data.csproj:20` (Npgsql 9.0.3) remains |
 | Criterion 4 — publish | runtimeconfig, 27 plugins, pruning, dependency closure | ❌ Fail | 90% | Every check passes except the cryptography assembly in 5 copy-local folders |
 | Criterion 5 — end-to-end startup | Install, 27 plugins, title, pages, admin | ❌ Fail | 95% | Every check passes except the store name in the title |
 | Criterion 6 — container | Build, library check, installed-page check | ❌ Fail | 95% | Every check passes except the store name in the title |
 | Provider comparison | Identical results on SQL Server, MySQL and PostgreSQL | ⚠ Partial | 95% | Product-review counts differ on MySQL and PostgreSQL (random sample data) |
-| Upgrade record and rules | Criterion 7 package table; Rule 1 Change Ledger; Rule 2 structure and word limits | ✅ Pass | 100% | `NET10_UPGRADE_REPORT.md`: 10 package tuples, 67-file ledger, At a Glance 358 of 400 words, body 2,497 of 2,500 |
+| Upgrade record and rules | Criterion 7 package table; Rule 1 Change Ledger; Rule 2 structure and word limits | ✅ Pass | 100% | `NET10_UPGRADE_REPORT.md`: 10 package tuples, 100-file ledger, At a Glance 387 of 400 words, body 2,499 of 2,500 |
 
 ## 5.2 AAP & Rule Divergences and Gaps
 
@@ -185,23 +185,25 @@ The 8 skipped tests are in `ConcurrentTrieTests`, which carries `[Ignore]` attri
 | Preserve error handling (Rule 1 MUST 1): a null key selector fails at the call | On .NET 10, `OrderByDescendingAwait(null)` throws nothing at the call, `NullReferenceException` on enumeration, and nothing at all for an empty list | The wrapping lambda `(item, _) => keySelector(item)` is never null, so the framework's argument check passes | Low: the error appears later | Decide and fix (Section 2.2) |
 | Preserve error handling (Rule 1 MUST 1): a pre-cancelled token stops the sort | The framework sort can ignore a token that is already cancelled | Framework overload semantics | Low | Decide and fix (Section 2.2) |
 | Preserve performance (Rule 1 MUST 1): the wrapper's allocations | Allocations roughly double (100,000 items: 1.60 → 3.30 MB) | The framework sort buffers twice | Low | Decide and fix (Section 2.2) |
+| Preserve error handling (Rule 1 MUST 1): a list changed during enumeration fails | The `Nop.Data` async helpers read a changed list to its end without an exception; an edge-case test reproduces it | Their `ToAsyncEnumerable` now binds to the framework converter, which skips the list's change check | Low: callers that change a list while enumerating it no longer fail fast | Decide and fix (Section 2.2) |
 | Preserve database connectivity behaviour (AAP 0.3.2) | Microsoft.Data.SqlClient 6.1.7 enforces configured `ServerCertificate` pins; a pin that does not match now fails | 6.1.7 is the forced minimum for the SQL Server cache on .NET 10 | Stale pins break database and cache connections | Verify the pins (Section 2.2) |
 | Preserve sign-in behaviour (AAP 0.3.2) | Interactive Windows Entra sign-in goes through the WAM broker | A SqlClient 6.1.6+ change pulled in by the forced version | Windows prompts and policies may differ; unverified | Verify on Windows (Section 2.2) |
 | Preserve input handling (Rule 1 MUST 1) | The Newtonsoft formatter stops reading a JSON body once the model-error limit is reached | A 10.0.16 security fix in Mvc.NewtonsoftJson | API clients that post several invalid fields get fewer errors | Accept or authorise compatibility work (Section 2.2) |
 | Preserve logging (Rule 1 MUST 1) | Each failed outbound HTTP request adds two Information entries; container log lines grow about 47% | The Microsoft.Extensions.Http 10.0.16 logging change | More log volume and storage | Accept or add a filter (Section 2.2) |
 | Preserve error output and data formats (Rule 1 MUST 1) | The top-level startup error repeats the rejected setting value. Admin saves of unset typed settings would persist null instead of "" (traced in code, not run) | 10.0.16 binder behaviour | A rejected value can reach the logs; the stored settings format changes | Decide and verify a settings save (Section 2.2) |
 | Preserve external sign-in behaviour (AAP 0.3.2) | Facebook sign-in calls Graph API v22.0 instead of v14.0 | The Authentication.Facebook 10.0.16 default | A live sign-in was never run | Test in a sandbox (Section 2.2) |
-| The characterisation test needs no database (AAP 0.8.5) | `CanOrderByDescendingAwait` sits in a fixture whose setup initialises SQLite | AAP 0.8.5 places the test in `EntityRepositoryTests.cs`, which shares that setup | Test quality only | Move it to a database-independent fixture (Section 2.2) |
+| The characterisation test needs no database (AAP 0.8.5) | `CanOrderByDescendingAwait` sits in a fixture whose setup initialises SQLite | AAP 0.8.5 places the test in `EntityRepositoryTests.cs`, which shares that setup | Test quality only | Move it to the database-independent wrapper fixture the edge-case tests added (Section 2.2) |
 | Criterion 2b: no new warning category (AAP 0.8.3) | 54 warnings in five new categories (ASPDEPR005, ASPDEPR006, CA2024, CS0618, NU1510); the baseline has 3 | **Sanctioned by AAP D1**: non-blocking warnings are not fixed, and the fixes would change public constructors | Obsolete APIs may break in a later .NET | Separate clean-up, outside this scope |
 | Criterion 3b: no 9.0.x reference (AAP 0.8.3) | Npgsql 9.0.3 kept (`Nop.Data.csproj:20`) | **Sanctioned by AAP 0.6.1**: Npgsql 10 is untested with linq2db 5.4.1 | None observed; PostgreSQL matches the baseline | Evaluate Npgsql 10 (Section 2.2) |
 | Criterion 5: the installed store name appears in `<title>` (AAP 0.8.8) | The title reads "Your store. Home page title" | Existing behaviour: the title comes from the home-page title setting, identically on .NET 9. No title change is in scope | The criterion is unmet; there is no regression | Owner decision (Section 2.2) |
 | Criterion 6: the container home page shows the store name in `<title>` (AAP 0.8.9) | Same title as criterion 5 | Same existing behaviour | The criterion is unmet; there is no regression | Owner decision (Section 2.2) |
 | Identical provider-comparison results (AAP 0.8.8) | SQL Server is identical; MySQL and PostgreSQL product-review counts differ | Sample data seeds reviews at random, and baseline installs vary the same way | None | None needed; use a controlled dataset for any future identical-count check |
-| Ordering scan reduces six baseline hits to three (AAP 0.7.2) | Four hits remain | The fourth hit is the authorised test `CanOrderByDescendingAwait` | None | None needed |
+| Ordering scan reduces six baseline hits to three (AAP 0.7.2) | Sixteen hits remain | The extra hits are the authorised test `CanOrderByDescendingAwait` and 12 lines of the authorised edge-case tests | None | None needed |
+| One added test, no test for an unfixed difference, and no unrequested tests (AAP 0.2.1, 0.5.1, 0.8.5, 0.10.1; Rule 1) | 1,788 edge-case test cases in 33 test files; 11 assert the baseline behaviour and fail on .NET 10 | A human review of the pull request asked for more edge-case tests, which overrides the plan and the Rule | `dotnet test` exits 1 until those halts are resolved; no production code changed | None needed; each failing test passes once its halt is fixed |
 | Steps R4 and R5 recorded separately, with each step's raw output kept (AAP 0.8.1, 0.8.5) | The fixed-test and verification stages were not run separately. `NET10_UPGRADE_REPORT.md` marks the historical baseline warning lines, restore assets and test commands as unverified | Not carried out as separate stages in this run | Audit trail only; every current figure was reproduced at HEAD | Optional; rerun the stages if an audit record is required |
 | Every public route keeps its behaviour (AAP 0.1.1) | ASP.NET Core 10 cookie authentication returns 401/403 instead of a login redirect for known API endpoints. Bundled routes are unaffected | An ASP.NET Core 10 behaviour change with no allow-listed remedy | Clients of third-party plugin APIs that use store cookies | Include in the third-party plugin smoke test (Section 2.2) |
 
-**Directory sorting on a cold cache.** This blocks release. The allow-listed `ThenBy` lines compile and pass all 97 directory, catalog and localization tests. On runtime 10.0.16, though, a tied display order combined with a localized-name lookup that suspends makes the sort throw "Failed to compare two elements in the array". Every first states-list request after `POST /Admin/Common/ClearCache` returned 500, and the repeat request returned 200. With Redis or SQL Server distributed caching the requests never recover. The upstream fix ships only in a .NET 12 preview. The owner must choose one of three options: authorise awaiting the localized names before sorting in both services, wait for servicing, or keep distributed-cache stores on .NET 9.
+**Directory sorting on a cold cache.** This blocks release. The allow-listed `ThenBy` lines compile and pass the 97 original directory, catalog and localization tests, but five edge-case tests whose localized-name lookup suspends reproduce the failure. On runtime 10.0.16, though, a tied display order combined with a localized-name lookup that suspends makes the sort throw "Failed to compare two elements in the array". Every first states-list request after `POST /Admin/Common/ClearCache` returned 500, and the repeat request returned 200. With Redis or SQL Server distributed caching the requests never recover. The upstream fix ships only in a .NET 12 preview. The owner must choose one of three options: authorise awaiting the localized names before sorting in both services, wait for servicing, or keep distributed-cache stores on .NET 9.
 
 **Plugins precompiled for .NET 9.** This blocks release wherever such a plugin is deployed. Public metadata for `Nop.Core`, `Nop.Services`, `Nop.Web.Framework` and `Nop.Web` is unchanged. `Nop.Data` differs in one member: `OrderByDescendingAwait` now returns the framework's `IOrderedAsyncEnumerable` instead of System.Linq.Async's. A .NET 9 binary that calls it throws `MissingMethodException`. The bundled plugins compile from source and are unaffected. Before cutover, the owner must list the third-party plugins and either recompile each against the net10.0 host or keep those stores on .NET 9.
 
@@ -247,13 +249,13 @@ Remaining hours by priority, from Section 2.2:
 | Priority | Categories | Hours | Share of remaining |
 |---|---|---|---|
 | High | Cold-cache directory sorting, storefront performance, precompiled third-party plugins | 42 | 31% |
-| Medium | Pkcs packaging, sorting-helper contract, SQL Server pins and Entra, package behaviour decisions, external-account sandboxes, hosting and upgrade paths, staging cutover | 80 | 60% |
+| Medium | Pkcs packaging, async-helper contracts, SQL Server pins and Entra, package behaviour decisions, external-account sandboxes, hosting and upgrade paths, staging cutover | 80 | 60% |
 | Low | Characterisation test hardening, Npgsql 10 evaluation, title decision and README line | 12 | 9% |
 | **Total** | | **134** | **100%** |
 
 # 8. Summary & Recommendations
 
-The platform move is delivered exactly as planned. All 30 framework declarations, the SDK pin, both container images, the build helper, the 24 plugin templates and the ten package versions now target .NET 10. Only five forced source lines and one new test differ from the .NET 9 code, and every one of the 67 changed files has a recorded reason. The test suite gives the baseline outcome plus the new passing test: 1,061 tests, 1,053 passed, 0 failed. A SQL Server install loads all 27 plugins on runtime 10.0.16 and serves the storefront, catalog, search and admin dashboard. Paired comparisons with the .NET 9 baseline cover routes, screens, flows, security controls and SQL. Installs on all three database providers match, apart from product-review counts that sample data seeds at random.
+The platform move is delivered exactly as planned. All 30 framework declarations, the SDK pin, both container images, the build helper, the 24 plugin templates and the ten package versions now target .NET 10. Only five forced source lines, one new test and the 1,788 edge-case test cases a human review requested differ from the .NET 9 code, and every one of the 100 changed files has a recorded reason. Every earlier test keeps its baseline outcome. The suite has 2,849 tests: 2,830 passed, 8 skipped and 11 failed, the failures being edge-case tests that pass on .NET 9 and reproduce recorded .NET 10 halts. A SQL Server install loads all 27 plugins on runtime 10.0.16 and serves the storefront, catalog, search and admin dashboard. Paired comparisons with the .NET 9 baseline cover routes, screens, flows, security controls and SQL. Installs on all three database providers match, apart from product-review counts that sample data seeds at random.
 
 The project is **60.6% complete**: 206 of 340 hours. The remaining 134 hours are mostly decisions and fixes for behaviour that .NET 10 changes, which the agreed scope did not allow to be remedied:
 
@@ -273,7 +275,7 @@ The critical path to production starts with the cold-cache sorting fix, which is
 
 | Success metric | Target | Current |
 |---|---|---|
-| Test outcomes vs .NET 9 | Identical plus the new test | ✅ Identical (1,053 passed, 8 skipped, 0 failed) |
+| Test outcomes vs .NET 9 | Identical plus the new test | ✅ Earlier tests identical (1,053 passed, 8 skipped, 0 failed); 11 of 1,788 edge-case tests fail only on .NET 10, reproducing halts |
 | Cold-cache directory requests | 0 HTTP 500 | ❌ First request fails after each clear or expiry |
 | Storefront CPU per request vs .NET 9 | Within 5% | ❌ +15–37% |
 | Plugins installed and loaded | 27 of 27 | ✅ 27 of 27 |
@@ -324,7 +326,7 @@ ls ../nop-publish/Plugins | wc -l                                      # 28 (27 
 
 # Full test suite (~80 s, Debug). It rewrites src/Presentation/Nop.Web/Plugins/*, so run it after publishing, never at the same time.
 dotnet test src/Tests/Nop.Tests -nodeReuse:false --logger "console;verbosity=normal"
-# Expected: Total 1061, Passed 1053, Skipped 8, Failed 0
+# Expected: Total 2849, Passed 2830, Skipped 8, Failed 11 (exit 1; the 11 are edge-case halt reproductions)
 
 # One fixture
 dotnet test src/Tests/Nop.Tests -nodeReuse:false --filter "FullyQualifiedName~Nop.Tests.Nop.Data.Tests.EntityRepositoryTests"
@@ -438,7 +440,7 @@ Install against port 8080, using a database hostname the container can reach, th
 | One-patch check | `git grep -n -E 'Include="(Microsoft\|System)\.[^"]*" Version="10\.' -- '*.csproj'` (7 lines) |
 | Leftover tokens | `git grep -n -I -E "net9\.0\|9\.0\.9" -- ':!NET10_UPGRADE_REPORT.md'` (no match) |
 | Framework audit | `git grep -n -I -E "net9\|9\.0\.[0-9]+\|9\.0-alpine" -- '*.csproj' '*.props' '*.proj' 'global.json' 'Dockerfile' '*.runtimeconfig.json'` (only Npgsql 9.0.3) |
-| Changed set | `git diff --name-status 641e9ab7a5...HEAD` (67 paths) |
+| Changed set | `git diff --name-status 641e9ab7a5...HEAD` (100 paths) |
 
 ## B. Port Reference
 
@@ -461,6 +463,7 @@ Install against port 8080, using a database hostname the container can reach, th
 | `src/Libraries/Nop.Services/Directory/StateProvinceService.cs:121-127` | State sort (open cold-cache defect) |
 | `src/Tests/Nop.Tests/SqLiteNopDataProvider.cs:220-221,311-312` | SQLite single-quoted literals |
 | `src/Tests/Nop.Tests/Nop.Data.Tests/EntityRepositoryTests.cs:305-315` | `CanOrderByDescendingAwait` |
+| `src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensions*Tests.cs`, `src/Tests/Nop.Tests/Nop.Services.Tests/Directory/{Country,StateProvince}ServiceTests.cs` | Edge-case fixtures holding the 11 halt-reproducing tests |
 | `NET10_UPGRADE_REPORT.md` | Upgrade record: findings, Open Items, Change Ledger, evidence entries |
 | `README.md:13` | Product line still naming .NET 9 (left unchanged) |
 
