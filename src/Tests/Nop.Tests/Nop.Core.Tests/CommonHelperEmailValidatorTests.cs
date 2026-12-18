@@ -151,6 +151,30 @@ public class CommonHelperEmailValidatorTests
         action.Should().ThrowExactly<NopException>().WithMessage("Email is not valid.");
     }
 
+    [TestCase(256)]
+    [TestCase(257)]
+    public void WhenTheSubscriberEmailIsLongerThanTheMaximumAllowedLengthThenItShouldBeTruncated(int length)
+    {
+        var email = CreateEmailAddress(length);
+
+        email.Should().HaveLength(length);
+        CommonHelper.IsValidEmail(email[..255]).Should().BeTrue();
+        CommonHelper.EnsureSubscriberEmailOrThrow(email).Should().HaveLength(255).And.Be(email[..255]);
+    }
+
+    [Test]
+    public void WhenTheTruncatedSubscriberEmailIsNotValidThenItShouldThrow()
+    {
+        var email = CreateEmailAddress(258);
+
+        email.Should().HaveLength(258);
+        CommonHelper.IsValidEmail(email).Should().BeTrue();
+        email[..255].Should().EndWith(".");
+
+        Action action = () => CommonHelper.EnsureSubscriberEmailOrThrow(email);
+        action.Should().ThrowExactly<NopException>().WithMessage("Email is not valid.");
+    }
+
     private static string CreateEmailAddress(int length)
     {
         var prefix = $"{new string('a', 64)}@{new string('b', 63)}.{new string('c', 63)}.";

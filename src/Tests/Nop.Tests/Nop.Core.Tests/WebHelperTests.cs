@@ -205,6 +205,16 @@ public class WebHelperTests : BaseNopTest
             .Should().Be($"http://{NopTestsDefaults.HostIpAddress}/search?{expectedQuery}&page=2");
     }
 
+    [TestCase("a=2&a=1&b=3", "b", "a=2&b=9")]
+    [TestCase("b=3&a=2&a=1", "b", "b=9&a=2")]
+    [TestCase("a=2&a=1", "c", "a=2&c=9")]
+    [TestCase("a=2&a=1&b=3", "a", "a=9&b=3")]
+    public void CanModifyQueryStringKeepingFirstValueOfRepeatedKey(string query, string key, string expectedQuery)
+    {
+        _webHelper.ModifyQueryString($"http://{NopTestsDefaults.HostIpAddress}:8080/catalog/list?{query}#top", key, "9")
+            .Should().Be($"http://{NopTestsDefaults.HostIpAddress}:8080/catalog/list?{expectedQuery}#top");
+    }
+
     [Test]
     public void CanModifyQueryStringPreservingFragmentWithoutQuery()
     {
