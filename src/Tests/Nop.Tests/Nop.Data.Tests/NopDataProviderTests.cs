@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using FluentAssertions;
+using LinqToDB.Data;
 using Nop.Core;
 using Nop.Core.Domain.Catalog;
 using Nop.Core.Domain.Gdpr;
@@ -491,5 +492,323 @@ public class NopDataProviderTests : BaseNopTest
         dataProvider.GetTable<GdprConsent>().Count().Should().Be(1);
         await dataProvider.TruncateAsync<GdprConsent>();
         dataProvider.GetTable<GdprConsent>().Count().Should().Be(0);
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanGetTableIdentWithoutSequenceRow(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            (await DeleteGdprConsentSequenceAsync(dataProvider)).Should().Be(1);
+
+            var nextId = await dataProvider.GetTableIdentAsync<GdprConsent>();
+
+            nextId.Should().Be(1);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown, 0)]
+    [TestCase(DataProviderType.Unknown, 10)]
+    [TestCase(DataProviderType.Unknown, int.MaxValue - 1)]
+    public async Task CanInsertAfterSetTableIdent(DataProviderType type, int ident)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            await dataProvider.SetTableIdentAsync<GdprConsent>(ident);
+
+            var gdprConsent = await InsertGdprConsentAsync(dataProvider);
+
+            gdprConsent.Id.Should().Be(ident + 1);
+            (await dataProvider.GetTableIdentAsync<GdprConsent>()).Should().Be(ident + 1);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanSetTableIdentWithoutSequenceRow(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            (await DeleteGdprConsentSequenceAsync(dataProvider)).Should().Be(1);
+
+            await dataProvider.Invoking(p => p.SetTableIdentAsync<GdprConsent>(50)).Should().NotThrowAsync();
+
+            (await dataProvider.QueryAsync<int>("select count(*) from sqlite_sequence where name = 'GdprConsent'")).Should().Equal(0);
+            (await dataProvider.GetTableIdentAsync<GdprConsent>()).Should().Be(1);
+            (await InsertGdprConsentAsync(dataProvider)).Id.Should().Be(1);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanSetTableIdentBelowMaxId(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            var ids = new List<int>();
+            for (var i = 0; i < 3; i++)
+                ids.Add((await InsertGdprConsentAsync(dataProvider)).Id);
+
+            ids.Should().Equal(1, 2, 3);
+
+            await dataProvider.SetTableIdentAsync<GdprConsent>(1);
+            (await dataProvider.GetTableIdentAsync<GdprConsent>()).Should().Be(1);
+
+            var gdprConsent = await InsertGdprConsentAsync(dataProvider);
+
+            gdprConsent.Id.Should().Be(4);
+            (await dataProvider.GetTableIdentAsync<GdprConsent>()).Should().Be(4);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown, false, 2, 3)]
+    [TestCase(DataProviderType.Unknown, true, 0, 1)]
+    public async Task CanTruncateWithIdentityOption(DataProviderType type, bool resetIdentity, int expectedIdent, int expectedNextId)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            await InsertGdprConsentAsync(dataProvider);
+            await InsertGdprConsentAsync(dataProvider);
+
+            await dataProvider.TruncateAsync<GdprConsent>(resetIdentity);
+
+            dataProvider.GetTable<GdprConsent>().Count().Should().Be(0);
+            (await dataProvider.GetTableIdentAsync<GdprConsent>()).Should().Be(expectedIdent);
+            (await InsertGdprConsentAsync(dataProvider)).Id.Should().Be(expectedNextId);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown, "O'Brien")]
+    [TestCase(DataProviderType.SqlServer, "O'Brien")]
+    [TestCase(DataProviderType.MySql, "O'Brien")]
+    [TestCase(DataProviderType.PostgreSQL, "O'Brien")]
+    [TestCase(DataProviderType.Unknown, "say \"hi\"")]
+    [TestCase(DataProviderType.SqlServer, "say \"hi\"")]
+    [TestCase(DataProviderType.MySql, "say \"hi\"")]
+    [TestCase(DataProviderType.PostgreSQL, "say \"hi\"")]
+    [TestCase(DataProviderType.Unknown, "C:\\temp\\")]
+    [TestCase(DataProviderType.SqlServer, "C:\\temp\\")]
+    [TestCase(DataProviderType.MySql, "C:\\temp\\")]
+    [TestCase(DataProviderType.PostgreSQL, "C:\\temp\\")]
+    [TestCase(DataProviderType.Unknown, "Zürich ✓ 日本")]
+    [TestCase(DataProviderType.SqlServer, "Zürich ✓ 日本")]
+    [TestCase(DataProviderType.MySql, "Zürich ✓ 日本")]
+    [TestCase(DataProviderType.PostgreSQL, "Zürich ✓ 日本")]
+    [TestCase(DataProviderType.Unknown, "")]
+    [TestCase(DataProviderType.SqlServer, "")]
+    [TestCase(DataProviderType.MySql, "")]
+    [TestCase(DataProviderType.PostgreSQL, "")]
+    public async Task CanRoundTripStringParameter(DataProviderType type, string message)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        var (insertSql, selectSql) = type == DataProviderType.PostgreSQL
+            ? ("insert into \"GdprConsent\"(\"Message\", \"IsRequired\", \"RequiredMessage\", \"DisplayDuringRegistration\", \"DisplayOnCustomerInfoPage\", \"DisplayOrder\") values(@message, false, '', false, false, 1)",
+                "select \"Message\" from \"GdprConsent\" where \"Message\" = @message")
+            : ("insert into GdprConsent(Message, IsRequired, RequiredMessage, DisplayDuringRegistration, DisplayOnCustomerInfoPage, DisplayOrder) values(@message, 0, '', 0, 0, 1)",
+                "select Message from GdprConsent where Message = @message");
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+
+            var rez = await dataProvider.ExecuteNonQueryAsync(insertSql, new DataParameter("message", message));
+            rez.Should().Be(1);
+
+            var messages = await dataProvider.QueryAsync<string>(selectSql, new DataParameter("message", message));
+
+            messages.Should().Equal(message);
+            dataProvider.GetTable<GdprConsent>().Select(c => c.Message).ToList().Should().Equal(message);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    [TestCase(DataProviderType.SqlServer)]
+    [TestCase(DataProviderType.MySql)]
+    [TestCase(DataProviderType.PostgreSQL)]
+    public async Task CanBulkInsertEmptyEntityList(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            var gdprConsent = await InsertGdprConsentAsync(dataProvider);
+
+            dataProvider.BulkInsertEntities(new List<GdprConsent>());
+            await dataProvider.BulkInsertEntitiesAsync(new List<GdprConsent>());
+
+            dataProvider.GetTable<GdprConsent>().ToList().Should().ContainSingle().Which.Should().BeEquivalentTo(gdprConsent);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    [TestCase(DataProviderType.SqlServer)]
+    [TestCase(DataProviderType.MySql)]
+    [TestCase(DataProviderType.PostgreSQL)]
+    public async Task CanUpdateEmptyEntityList(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            var gdprConsent = await InsertGdprConsentAsync(dataProvider);
+
+            dataProvider.UpdateEntities(new List<GdprConsent>());
+            await dataProvider.UpdateEntitiesAsync(new List<GdprConsent>());
+
+            dataProvider.GetTable<GdprConsent>().ToList().Should().ContainSingle().Which.Should().BeEquivalentTo(gdprConsent);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    [TestCase(DataProviderType.SqlServer)]
+    [TestCase(DataProviderType.MySql)]
+    [TestCase(DataProviderType.PostgreSQL)]
+    public async Task CanBulkDeleteEmptyEntityList(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            var gdprConsent = await InsertGdprConsentAsync(dataProvider);
+
+            dataProvider.BulkDeleteEntities(new List<GdprConsent>());
+            await dataProvider.BulkDeleteEntitiesAsync(new List<GdprConsent>());
+
+            dataProvider.GetTable<GdprConsent>().ToList().Should().ContainSingle().Which.Should().BeEquivalentTo(gdprConsent);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    [TestCase(DataProviderType.SqlServer)]
+    [TestCase(DataProviderType.MySql)]
+    [TestCase(DataProviderType.PostgreSQL)]
+    public async Task CanBulkDeleteEntitiesMatchingNothing(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await ResetGdprConsentAsync(dataProvider);
+            var gdprConsent = await InsertGdprConsentAsync(dataProvider);
+
+            (await dataProvider.BulkDeleteEntitiesAsync<GdprConsent>(c => c.Id != gdprConsent.Id)).Should().Be(0);
+            dataProvider.BulkDeleteEntities<GdprConsent>(c => c.Id != gdprConsent.Id).Should().Be(0);
+
+            dataProvider.GetTable<GdprConsent>().ToList().Should().ContainSingle().Which.Should().BeEquivalentTo(gdprConsent);
+        }
+        finally
+        {
+            await ResetGdprConsentAsync(dataProvider);
+        }
+    }
+
+    private static Task<GdprConsent> InsertGdprConsentAsync(INopDataProvider dataProvider)
+    {
+        return dataProvider.InsertEntityAsync(new GdprConsent { DisplayOrder = 10, Message = "Test message 1" });
+    }
+
+    private static async Task ResetGdprConsentAsync(INopDataProvider dataProvider)
+    {
+        await dataProvider.TruncateAsync<GdprConsent>(true);
+        await InsertGdprConsentAsync(dataProvider);
+        await dataProvider.TruncateAsync<GdprConsent>(true);
+    }
+
+    private static Task<int> DeleteGdprConsentSequenceAsync(INopDataProvider dataProvider)
+    {
+        return dataProvider.ExecuteNonQueryAsync("delete from sqlite_sequence where name = 'GdprConsent'");
     }
 }

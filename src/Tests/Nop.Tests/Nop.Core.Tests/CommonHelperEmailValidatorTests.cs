@@ -90,4 +90,72 @@ public class CommonHelperEmailValidatorTests
         result = CommonHelper.IsValidEmail(email);
         result.Should().BeTrue();
     }
+
+    [TestCase("testperson+label+more@gmail.com")]
+    [TestCase("testperson+@gmail.com")]
+    [TestCase("TESTPERSON@GMAIL.COM")]
+    [TestCase("\"test.person\"@gmail.com")]
+    [TestCase("\"test..person\"@gmail.com")]
+    [TestCase("\"test\\\"person\"@gmail.com")]
+    [TestCase("testperson@xn--bcher-kva.de")]
+    [TestCase("testperson@[192.168.0.1]")]
+    [TestCase("  testperson@gmail.com  ")]
+    [TestCase("\ttestperson@gmail.com\r\n")]
+    public void WhenTheTextIsAnEdgeCaseOfAValidEmailAddressThenTheValidatorShouldPass(string email)
+    {
+        CommonHelper.IsValidEmail(email).Should().BeTrue();
+    }
+
+    [TestCase(".testperson@gmail.com")]
+    [TestCase("testperson.@gmail.com")]
+    [TestCase("test..person@gmail.com")]
+    [TestCase("testperson@gmail..com")]
+    [TestCase("testperson@gmail.com.")]
+    [TestCase("test person@gmail.com")]
+    [TestCase("   ")]
+    [TestCase("jörg@gmail.com")]
+    [TestCase("testperson@bücher.de")]
+    [TestCase("testperson@[256.0.0.1]")]
+    public void WhenTheTextIsAnEdgeCaseOfAnInvalidEmailAddressThenTheValidatorShouldFail(string email)
+    {
+        CommonHelper.IsValidEmail(email).Should().BeFalse();
+    }
+
+    [TestCase(254)]
+    [TestCase(255)]
+    public void WhenTheEmailAddressHasTheMaximumAllowedLengthThenTheValidatorShouldPass(int length)
+    {
+        var email = CreateEmailAddress(length);
+
+        email.Should().HaveLength(length);
+        CommonHelper.IsValidEmail(email).Should().BeTrue();
+        CommonHelper.EnsureSubscriberEmailOrThrow(email).Should().Be(email);
+    }
+
+    [TestCase("  testperson@gmail.com  ", "testperson@gmail.com")]
+    [TestCase("\ttestperson@gmail.com\r\n", "testperson@gmail.com")]
+    [TestCase("TestPerson+Label@GMAIL.COM", "TestPerson+Label@GMAIL.COM")]
+    public void WhenTheSubscriberEmailIsValidThenItShouldBeReturnedTrimmed(string email, string expected)
+    {
+        CommonHelper.EnsureSubscriberEmailOrThrow(email).Should().Be(expected);
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("test person@gmail.com")]
+    [TestCase("testperson@gmail..com")]
+    public void WhenTheSubscriberEmailIsNotValidThenItShouldThrow(string email)
+    {
+        Action action = () => CommonHelper.EnsureSubscriberEmailOrThrow(email);
+        action.Should().ThrowExactly<NopException>().WithMessage("Email is not valid.");
+    }
+
+    private static string CreateEmailAddress(int length)
+    {
+        var prefix = $"{new string('a', 64)}@{new string('b', 63)}.{new string('c', 63)}.";
+        const string suffix = ".com";
+
+        return prefix + new string('d', length - prefix.Length - suffix.Length) + suffix;
+    }
 }
