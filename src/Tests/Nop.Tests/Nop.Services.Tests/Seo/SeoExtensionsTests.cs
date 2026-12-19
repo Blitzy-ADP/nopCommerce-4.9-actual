@@ -117,6 +117,7 @@ public class SeoExtensionsTests : ServiceTest
     [TestCase("stra\u00DFe", true, true, "strase")]
     [TestCase("\u0130stanbul", false, false, "stanbul")]
     [TestCase("\u0130stanbul", true, false, "istanbul")]
+    [TestCase("\u0130stanbul", false, true, "\u0130stanbul")]
     [TestCase("\u0130stanbul", true, true, "istanbul")]
     [TestCase("kap\u0131", false, false, "kap")]
     [TestCase("kap\u0131", true, false, "kapi")]
@@ -168,18 +169,19 @@ public class SeoExtensionsTests : ServiceTest
         var settingService = GetService<ISettingService>();
         var seoSettings = GetService<SeoSettings>();
         var reservedUrlRecordSlugs = seoSettings.ReservedUrlRecordSlugs.ToList();
-        seoSettings.ReservedUrlRecordSlugs.Add("seo-edge-reserved");
-        await settingService.SaveSettingAsync(seoSettings);
 
         try
         {
+            seoSettings.ReservedUrlRecordSlugs.Add("seo-edge-reserved");
+            await settingService.SaveSettingAsync(seoSettings, settings => settings.ReservedUrlRecordSlugs);
+
             var seName = await GetService<IUrlRecordService>().ValidateSeNameAsync(1000001, "Product", "Seo Edge Reserved", null, true);
             seName.Should().Be("seo-edge-reserved-2");
         }
         finally
         {
             seoSettings.ReservedUrlRecordSlugs = reservedUrlRecordSlugs;
-            await settingService.SaveSettingAsync(seoSettings);
+            await settingService.SaveSettingAsync(seoSettings, settings => settings.ReservedUrlRecordSlugs);
         }
     }
 
@@ -196,17 +198,17 @@ public class SeoExtensionsTests : ServiceTest
             new() { EntityId = 1000002, EntityName = "Category", Slug = "seo-edge-taken-2", IsActive = true, LanguageId = 0 }
         ];
 
-        foreach (var urlRecord in urlRecords)
-            await _urlRecordService.InsertUrlRecordAsync(urlRecord);
-
         try
         {
+            foreach (var urlRecord in urlRecords)
+                await _urlRecordService.InsertUrlRecordAsync(urlRecord);
+
             var seName = await _urlRecordService.ValidateSeNameAsync(entityId, entityName, "Seo Edge Taken", null, true);
             seName.Should().Be(expectedSeName);
         }
         finally
         {
-            await _urlRecordService.DeleteUrlRecordsAsync(urlRecords);
+            await _urlRecordService.DeleteUrlRecordsAsync(urlRecords.Where(urlRecord => urlRecord.Id > 0).ToList());
         }
     }
 

@@ -278,6 +278,24 @@ public class ImportManagerTests : ServiceTest
         });
     }
 
+    [TestCase("repeat.existing@example.com", "repeat.existing@example.com")]
+    [TestCase("repeat.existing@example.com", "REPEAT.EXISTING@EXAMPLE.COM")]
+    public async Task ImportNewsLetterSubscribersKeepsLastValuesForRepeatedExistingSubscriber(string existingEmail, string fileEmail)
+    {
+        await RunAndRestoreAsync(async () =>
+        {
+            var (_, seeded) = await ImportSubscribersAsync(ToStream($"{existingEmail},true"));
+            var existingId = seeded.Should().ContainSingle().Which.Id;
+
+            var (count, created) = await ImportSubscribersAsync(ToStream($"{existingEmail},true\n{fileEmail},false\n"));
+
+            count.Should().Be(2);
+            created.Should().BeEmpty();
+            Project(await _newsLetterSubscriptionService.GetNewsLetterSubscriptionByIdAsync(existingId))
+                .Should().Be(DefaultSubscription(existingEmail, false));
+        });
+    }
+
     [TestCase("not-an-email")]
     [TestCase("user@")]
     [TestCase("@example.com")]

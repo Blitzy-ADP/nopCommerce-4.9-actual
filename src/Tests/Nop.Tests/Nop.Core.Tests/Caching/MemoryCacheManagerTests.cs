@@ -1,6 +1,9 @@
 ﻿using FluentAssertions;
+using Microsoft.Extensions.Caching.Memory;
 using Nop.Core.Caching;
+using Nop.Core.Configuration;
 using Nop.Core.Domain.Catalog;
+using Nop.Core.Infrastructure;
 using NUnit.Framework;
 using System.Globalization;
 
@@ -226,20 +229,6 @@ public class MemoryCacheManagerTests : BaseNopTest
         yield return new TestCaseData(new DateTime(2024, 3, 15, 13, 45, 30), "Nop.test.15.03.2024 13:45:30").SetArgDisplayNames("DateTime");
     }
 
-    private static async Task InGermanCultureAsync(Func<Task> action)
-    {
-        var previousCulture = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
-            await action();
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previousCulture;
-        }
-    }
-
     private async Task CacheNumberedValuesAsync(string[] keys)
     {
         for (var i = 0; i < keys.Length; i++)
@@ -360,18 +349,25 @@ public class MemoryCacheManagerTests : BaseNopTest
     [Test]
     public async Task ClearAsyncThenGetAsyncRunsAcquireAgain()
     {
+        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var keyManager = new CacheKeyManager(new ConcurrentTrie<byte>());
+        using var cacheManager = new MemoryCacheManager(Singleton<AppSettings>.Instance, memoryCache, keyManager);
         var key = new CacheKey("some_key_1");
         var calls = 0;
 
-        var first = await _staticCacheManager.GetAsync(key, () => ++calls);
-        await _staticCacheManager.ClearAsync();
-        await _staticCacheManager.ClearAsync();
-        var second = await _staticCacheManager.GetAsync(key, () => ++calls);
-        var third = await _staticCacheManager.GetAsync(key, () => ++calls);
-        await _staticCacheManager.RemoveByPrefixAsync("some_key");
-        var fourth = await _staticCacheManager.GetAsync(key, () => ++calls);
+        var first = await cacheManager.GetAsync(key, () => ++calls);
+        var keysBeforeClear = keyManager.Keys.ToList();
+        await cacheManager.ClearAsync();
+        var keysAfterClear = keyManager.Keys.ToList();
+        await cacheManager.ClearAsync();
+        var second = await cacheManager.GetAsync(key, () => ++calls);
+        var third = await cacheManager.GetAsync(key, () => ++calls);
+        await cacheManager.RemoveByPrefixAsync("some_key");
+        var fourth = await cacheManager.GetAsync(key, () => ++calls);
 
         first.Should().Be(1);
+        keysBeforeClear.Should().Equal("some_key_1");
+        keysAfterClear.Should().BeEmpty();
         second.Should().Be(2);
         third.Should().Be(2);
         fourth.Should().Be(3);
@@ -457,16 +453,14 @@ public class MemoryCacheManagerTests : BaseNopTest
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public async Task RemoveByPrefixFormatsPrefixParametersUnderGermanCulture()
     {
         var keys = new[] { "Nop.pr.7.1.50.a", "Nop.pr.7.1.50.b", "Nop.pr.7.1,50.c", "Nop.pr.8.1.50.a", "Nop.pr.null.a" };
         await CacheNumberedValuesAsync(keys);
 
-        await InGermanCultureAsync(async () =>
-        {
-            await _staticCacheManager.RemoveByPrefixAsync("Nop.pr.{0}.{1}.", new Product { Id = 7 }, 1.50m);
-            await _staticCacheManager.RemoveByPrefixAsync("Nop.pr.{0}.", (object)null);
-        });
+        await _staticCacheManager.RemoveByPrefixAsync("Nop.pr.{0}.{1}.", new Product { Id = 7 }, 1.50m);
+        await _staticCacheManager.RemoveByPrefixAsync("Nop.pr.{0}.", (object)null);
 
         var remaining = await GetCachedNumberedValuesAsync(keys);
         remaining.Should().Equal(3, 4);
@@ -485,17 +479,15 @@ public class MemoryCacheManagerTests : BaseNopTest
     }
 
     [TestCaseSource(nameof(KeyParameterCases))]
-    public async Task PrepareKeyFormatsParameterUnderGermanCulture(object parameter, string expectedKey)
+    [SetCulture("de-DE")]
+    public void PrepareKeyFormatsParameterUnderGermanCulture(object parameter, string expectedKey)
     {
-        CacheKey key = null;
-        CacheKey defaultKey = null;
+        CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern = "dd.MM.yyyy";
+        CultureInfo.CurrentCulture.DateTimeFormat.LongTimePattern = "HH:mm:ss";
+        CultureInfo.CurrentCulture.DateTimeFormat.TimeSeparator = ":";
 
-        await InGermanCultureAsync(() =>
-        {
-            key = _staticCacheManager.PrepareKey(new CacheKey("Nop.test.{0}"), parameter);
-            defaultKey = _staticCacheManager.PrepareKeyForDefaultCache(new CacheKey("Nop.test.{0}") { CacheTime = 0 }, parameter);
-            return Task.CompletedTask;
-        });
+        var key = _staticCacheManager.PrepareKey(new CacheKey("Nop.test.{0}"), parameter);
+        var defaultKey = _staticCacheManager.PrepareKeyForDefaultCache(new CacheKey("Nop.test.{0}") { CacheTime = 0 }, parameter);
 
         key.Key.Should().Be(expectedKey);
         defaultKey.Key.Should().Be(expectedKey);

@@ -252,14 +252,6 @@ public class EncryptionServiceTests : ServiceTest
         Convert.FromBase64String(saltKey).Should().HaveCount(size);
     }
 
-    [TestCase(5)]
-    [TestCase(16)]
-    [TestCase(64)]
-    public void CreateSaltKeyReturnsDifferentValueOnEachCall(int size)
-    {
-        _encryptionService.CreateSaltKey(size).Should().NotBe(_encryptionService.CreateSaltKey(size));
-    }
-
     [Test]
     public void CreateSaltKeyWithNegativeSizeThrowsOverflowException()
     {

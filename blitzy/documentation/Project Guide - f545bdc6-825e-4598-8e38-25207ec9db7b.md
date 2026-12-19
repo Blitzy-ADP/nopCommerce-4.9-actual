@@ -86,7 +86,7 @@ pie title Project Completion — 60.6% Complete
 | Integration and observability parity | 16 | ECB, VIES, the Facebook challenge, widgets, SMTP, the scheduler, Redis and SQL Server distributed caches, Lucene, the Log table and container logs |
 | Performance measurement and root cause | 16 | Paired load, latency, CPU and JIT profiling, with the regression traced to expression compilation under TieredPGO |
 | Compatibility-halt analysis | 16 | Root cause, evidence and options for the sorting, SQL Server driver and package-behaviour halts |
-| Upgrade record (`NET10_UPGRADE_REPORT.md`) | 16 | At a Glance, findings, Open Items, 33 evidence entries, a Change Ledger covering 100 files and 135 recorded pre-existing issues |
+| Upgrade record (`NET10_UPGRADE_REPORT.md`) | 16 | At a Glance, findings, Open Items, 33 evidence entries, a Change Ledger covering 100 files and 136 recorded pre-existing issues |
 | **Total** | **206** | |
 
 ## 2.2 Remaining Work Detail

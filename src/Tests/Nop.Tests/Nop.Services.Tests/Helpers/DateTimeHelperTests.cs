@@ -170,18 +170,21 @@ public class DateTimeHelperTests : ServiceTest
         convertedTime.Kind.Should().Be(expectedKind);
     }
 
-    [TestCase("America/New_York", "UTC", "2024-03-10T02:30:00", "2024-03-10T02:30:00")]
-    [TestCase("America/New_York", "UTC", "2024-11-03T01:30:00", "2024-11-03T06:30:00")]
-    [TestCase("UTC", "America/New_York", "2024-03-10T06:59:59", "2024-03-10T01:59:59")]
-    [TestCase("UTC", "America/New_York", "2024-03-10T07:00:00", "2024-03-10T03:00:00")]
-    [TestCase("UTC", "America/New_York", "2024-11-03T05:30:00", "2024-11-03T01:30:00")]
-    [TestCase("UTC", "America/New_York", "2024-11-03T06:30:00", "2024-11-03T01:30:00")]
-    public void ConvertToUserTimeHandlesNewYorkDaylightSavingGapAndOverlap(string sourceTimeZoneId, string destinationTimeZoneId, DateTime sourceTime, DateTime expectedTime)
+    [TestCase("America/New_York", "UTC", "2024-03-10T02:30:00", "2024-03-10T02:30:00", DateTimeKind.Unspecified)]
+    [TestCase("America/New_York", "UTC", "2024-11-03T01:30:00", "2024-11-03T06:30:00", DateTimeKind.Utc)]
+    [TestCase("UTC", "America/New_York", "2024-03-10T06:59:59", "2024-03-10T01:59:59", DateTimeKind.Unspecified)]
+    [TestCase("UTC", "America/New_York", "2024-03-10T07:00:00", "2024-03-10T03:00:00", DateTimeKind.Unspecified)]
+    [TestCase("UTC", "America/New_York", "2024-11-03T05:30:00", "2024-11-03T01:30:00", DateTimeKind.Unspecified)]
+    [TestCase("UTC", "America/New_York", "2024-11-03T06:30:00", "2024-11-03T01:30:00", DateTimeKind.Unspecified)]
+    public void ConvertToUserTimeHandlesNewYorkDaylightSavingGapAndOverlap(string sourceTimeZoneId, string destinationTimeZoneId, DateTime sourceTime, DateTime expectedTime, DateTimeKind expectedKind)
     {
         var sourceTimeZone = TimeZoneInfo.FindSystemTimeZoneById(sourceTimeZoneId);
         var destinationTimeZone = TimeZoneInfo.FindSystemTimeZoneById(destinationTimeZoneId);
 
-        _dateTimeHelper.ConvertToUserTime(sourceTime, sourceTimeZone, destinationTimeZone).Should().Be(expectedTime);
+        var convertedTime = _dateTimeHelper.ConvertToUserTime(sourceTime, sourceTimeZone, destinationTimeZone);
+
+        convertedTime.Should().Be(expectedTime);
+        convertedTime.Kind.Should().Be(expectedKind);
     }
 
     [TestCase(DateTimeKind.Utc)]
@@ -209,6 +212,24 @@ public class DateTimeHelperTests : ServiceTest
         convertedTime.Should().Be(expectedTime);
         convertedTime.Kind.Should().Be(DateTimeKind.Utc);
         _dateTimeHelper.ConvertToUtcTime(DateTime.SpecifyKind(value, sourceKind)).Should().Be(expectedTime);
+    }
+
+    [TestCase("2024-07-01T12:00:00")]
+    [TestCase("2024-01-15T12:00:00")]
+    [TestCase("2024-03-10T02:30:00")]
+    [TestCase("2024-11-03T01:30:00")]
+    [TestCase("2024-03-31T02:30:00")]
+    [TestCase("2024-10-27T02:30:00")]
+    [TestCase("0001-01-01T00:00:00")]
+    [TestCase("9999-12-31T23:59:59.9999999")]
+    public void ConvertToUtcTimeTakesUtcValueKindAsUniversalTime(DateTime value)
+    {
+        var utcValue = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+        var convertedTime = _dateTimeHelper.ConvertToUtcTime(utcValue);
+
+        convertedTime.Should().Be(value);
+        convertedTime.Kind.Should().Be(DateTimeKind.Utc);
     }
 
     [TestCase(DateTimeKind.Utc)]

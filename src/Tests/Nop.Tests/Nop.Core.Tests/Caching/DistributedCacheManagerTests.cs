@@ -1,8 +1,12 @@
 ﻿using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Nop.Core.Caching;
+using Nop.Core.Configuration;
+using Nop.Core.Infrastructure;
 using Nop.Services.Caching;
 using NUnit.Framework;
 
@@ -218,6 +222,7 @@ public class DistributedCacheManagerTests : BaseNopTest
 
     [TestCase(DateTimeKind.Utc)]
     [TestCase(DateTimeKind.Unspecified)]
+    [TestCase(DateTimeKind.Local)]
     public async Task ShouldKeepDateTimeKindThroughSerialization(DateTimeKind kind)
     {
         const string key = "edge_distributed_datetime";
@@ -371,6 +376,49 @@ public class DistributedCacheManagerTests : BaseNopTest
     }
 
     [Test]
+    public async Task ShouldKeepDecimalScaleThroughAcquireAndDefaultValueRead()
+    {
+        const string decimalKey = "edge_distributed_acquire_decimal";
+        const string nullableDecimalKey = "edge_distributed_acquire_nullable_decimal";
+
+        try
+        {
+            var value = await AcquireThroughNewRequestAsync(decimalKey, 1.10m, 0m);
+            var nullableValue = await AcquireThroughNewRequestAsync<decimal?>(nullableDecimalKey, 1.10m, null);
+
+            value.Should().Be(1.10m);
+            value.Scale.Should().Be(2);
+            nullableValue.Should().Be(1.10m);
+            nullableValue.Value.Scale.Should().Be(2);
+        }
+        finally
+        {
+            await RemoveKeysAsync(decimalKey, nullableDecimalKey);
+        }
+    }
+
+    [TestCase(DateTimeKind.Utc)]
+    [TestCase(DateTimeKind.Unspecified)]
+    [TestCase(DateTimeKind.Local)]
+    public async Task ShouldKeepDateTimeKindThroughAcquireAndDefaultValueRead(DateTimeKind kind)
+    {
+        const string key = "edge_distributed_acquire_datetime";
+        var expected = new DateTime(2024, 2, 29, 23, 59, 59, kind).AddTicks(1234567);
+
+        try
+        {
+            var value = await AcquireThroughNewRequestAsync(key, expected, DateTime.MinValue);
+
+            value.Ticks.Should().Be(expected.Ticks);
+            value.Kind.Should().Be(kind);
+        }
+        finally
+        {
+            await RemoveKeysAsync(key);
+        }
+    }
+
+    [Test]
     public async Task ShouldNotCacheWhenCacheTimeIsZero()
     {
         const string setKey = "edge_distributed_zero_time_set";
@@ -475,28 +523,29 @@ public class DistributedCacheManagerTests : BaseNopTest
     {
         const string key = "edge_distributed_clear";
         var acquisitions = 0;
+        var distributedCache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var keyManager = new CacheKeyManager(new ConcurrentTrie<byte>());
+        using var cacheManager = new MemoryDistributedCacheManager(Singleton<AppSettings>.Instance, distributedCache, keyManager, new ConcurrentTrie<object>());
 
-        try
+        await cacheManager.SetAsync(new CacheKey(key), "cached");
+
+        (await distributedCache.GetStringAsync(key)).Should().Be("\"cached\"");
+        keyManager.Keys.Should().Equal(key);
+
+        await cacheManager.ClearAsync();
+
+        (await distributedCache.GetStringAsync(key)).Should().BeNull();
+        keyManager.Keys.Should().BeEmpty();
+
+        var value = await cacheManager.GetAsync(new CacheKey(key), () =>
         {
-            await _staticCacheManager.SetAsync(new CacheKey(key), "cached");
-            await _staticCacheManager.ClearAsync();
+            acquisitions++;
 
-            (await _distributedCache.GetStringAsync(key)).Should().BeNull();
+            return Task.FromResult("reacquired");
+        });
 
-            var value = await _staticCacheManager.GetAsync(new CacheKey(key), () =>
-            {
-                acquisitions++;
-
-                return Task.FromResult("reacquired");
-            });
-
-            value.Should().Be("reacquired");
-            acquisitions.Should().Be(1);
-        }
-        finally
-        {
-            await RemoveKeysAsync(key);
-        }
+        value.Should().Be("reacquired");
+        acquisitions.Should().Be(1);
     }
 
     [Test]
@@ -530,6 +579,16 @@ public class DistributedCacheManagerTests : BaseNopTest
         var manager = GetService<MemoryDistributedCacheManager>(scope);
 
         return await manager.GetAsync(new CacheKey(key), () => Task.FromResult(fallback));
+    }
+
+    private async Task<T> AcquireThroughNewRequestAsync<T>(string key, T value, T fallback)
+    {
+        await _staticCacheManager.GetAsync(new CacheKey(key), () => Task.FromResult(value));
+
+        using var scope = _serviceScopeFactory.CreateScope();
+        var manager = GetService<MemoryDistributedCacheManager>(scope);
+
+        return await manager.GetAsync(new CacheKey(key), fallback);
     }
 
     private async Task RemoveKeysAsync(params string[] keys)
