@@ -9,14 +9,14 @@ using Nop.Core.Domain.Localization;
 using Nop.Data;
 using Nop.Services.Directory;
 using Nop.Services.Localization;
+using Nop.Tests.Nop.Web.Tests.Public.Factories;
 using NUnit.Framework;
 
 namespace Nop.Tests.Nop.Services.Tests.Directory;
 
 [TestFixture]
-public class StateProvinceServiceTests : ServiceTest
+public class StateProvinceServiceTests : BaseNopTest
 {
-    private ICountryService _countryService;
     private ILanguageService _languageService;
     private ILocalizedEntityService _localizedEntityService;
     private IStateProvinceService _stateProvinceService;
@@ -27,7 +27,6 @@ public class StateProvinceServiceTests : ServiceTest
     [OneTimeSetUp]
     public async Task SetUp()
     {
-        _countryService = GetService<ICountryService>();
         _languageService = GetService<ILanguageService>();
         _localizedEntityService = GetService<ILocalizedEntityService>();
         _stateProvinceService = GetService<IStateProvinceService>();
@@ -69,17 +68,20 @@ public class StateProvinceServiceTests : ServiceTest
             Published = true,
             DisplayOrder = 100
         };
-        await _languageService.InsertLanguageAsync(testLanguage);
-        var country = await InsertCountryAsync("State order test country");
-        var languageId = language switch
-        {
-            "Test" => testLanguage.Id,
-            "English" => _englishLanguageId,
-            _ => 0
-        };
+        Country country = null;
+        var languageId = 0;
 
         try
         {
+            await _languageService.InsertLanguageAsync(testLanguage);
+            country = await CountryModelFactoryTests.InsertCountryAsync("State order test country");
+            languageId = language switch
+            {
+                "Test" => testLanguage.Id,
+                "English" => _englishLanguageId,
+                _ => 0
+            };
+
             var zulu = await InsertStateProvinceAsync(country, "Zulu", 1);
             var alpha = await InsertStateProvinceAsync(country, "Alpha", 2);
             var bravo = await InsertStateProvinceAsync(country, "Bravo", 2);
@@ -94,9 +96,15 @@ public class StateProvinceServiceTests : ServiceTest
         }
         finally
         {
-            await DeleteCountryAsync(country, testLanguage.Id, _englishLanguageId);
-            await _languageService.DeleteLanguageAsync(testLanguage);
-            await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByCountryCacheKey, country.Id, languageId, false);
+            if (country != null)
+            {
+                await RemoveLocalizedNamesAsync(country, testLanguage.Id, _englishLanguageId);
+                await CountryModelFactoryTests.DeleteCountryAsync(country);
+                await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByCountryCacheKey, country.Id, languageId, false);
+            }
+
+            if (testLanguage.Id > 0)
+                await _languageService.DeleteLanguageAsync(testLanguage);
         }
     }
 
@@ -104,7 +112,7 @@ public class StateProvinceServiceTests : ServiceTest
     [TestCase(true, "Hidden", "Visible")]
     public async Task ShouldFilterUnpublishedStateProvincesByCountry(bool showHidden, params string[] expectedNames)
     {
-        var country = await InsertCountryAsync("Hidden state test country");
+        var country = await CountryModelFactoryTests.InsertCountryAsync("Hidden state test country");
 
         try
         {
@@ -118,7 +126,7 @@ public class StateProvinceServiceTests : ServiceTest
         }
         finally
         {
-            await DeleteCountryAsync(country);
+            await CountryModelFactoryTests.DeleteCountryAsync(country);
             await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByCountryCacheKey, country.Id, 0, false);
             await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByCountryCacheKey, country.Id, 0, true);
         }
@@ -137,7 +145,7 @@ public class StateProvinceServiceTests : ServiceTest
     [Test]
     public async Task ShouldNotResolveLowerCaseStateProvinceAbbreviation()
     {
-        var country = await InsertCountryAsync("Abbreviation case test country");
+        var country = await CountryModelFactoryTests.InsertCountryAsync("Abbreviation case test country");
 
         try
         {
@@ -149,7 +157,7 @@ public class StateProvinceServiceTests : ServiceTest
         }
         finally
         {
-            await DeleteCountryAsync(country);
+            await CountryModelFactoryTests.DeleteCountryAsync(country);
             await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByAbbreviationCacheKey, "QK", country.Id);
         }
     }
@@ -157,11 +165,13 @@ public class StateProvinceServiceTests : ServiceTest
     [Test]
     public async Task ShouldResolveSharedStateProvinceAbbreviationByCountry()
     {
-        var firstCountry = await InsertCountryAsync("First abbreviation test country");
-        var secondCountry = await InsertCountryAsync("Second abbreviation test country");
+        Country firstCountry = null;
+        Country secondCountry = null;
 
         try
         {
+            firstCountry = await CountryModelFactoryTests.InsertCountryAsync("First abbreviation test country");
+            secondCountry = await CountryModelFactoryTests.InsertCountryAsync("Second abbreviation test country");
             var firstStateProvince = await InsertStateProvinceAsync(firstCountry, "First shared state", 1, abbreviation: "QS");
             var secondStateProvince = await InsertStateProvinceAsync(secondCountry, "Second shared state", 1, abbreviation: "QS");
 
@@ -172,21 +182,30 @@ public class StateProvinceServiceTests : ServiceTest
         }
         finally
         {
-            await DeleteCountryAsync(firstCountry);
-            await DeleteCountryAsync(secondCountry);
-            await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByAbbreviationCacheKey, "QS", firstCountry.Id);
-            await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByAbbreviationCacheKey, "QS", secondCountry.Id);
+            if (firstCountry != null)
+            {
+                await CountryModelFactoryTests.DeleteCountryAsync(firstCountry);
+                await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByAbbreviationCacheKey, "QS", firstCountry.Id);
+            }
+
+            if (secondCountry != null)
+            {
+                await CountryModelFactoryTests.DeleteCountryAsync(secondCountry);
+                await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByAbbreviationCacheKey, "QS", secondCountry.Id);
+            }
         }
     }
 
     [Test]
     public async Task ShouldResolveSharedStateProvinceAbbreviationWithoutCountry()
     {
-        var firstCountry = await InsertCountryAsync("First abbreviation test country");
-        var secondCountry = await InsertCountryAsync("Second abbreviation test country");
+        Country firstCountry = null;
+        Country secondCountry = null;
 
         try
         {
+            firstCountry = await CountryModelFactoryTests.InsertCountryAsync("First abbreviation test country");
+            secondCountry = await CountryModelFactoryTests.InsertCountryAsync("Second abbreviation test country");
             var firstStateProvince = await InsertStateProvinceAsync(firstCountry, "First shared state", 1, abbreviation: "QS");
             var secondStateProvince = await InsertStateProvinceAsync(secondCountry, "Second shared state", 1, abbreviation: "QS");
 
@@ -195,8 +214,12 @@ public class StateProvinceServiceTests : ServiceTest
         }
         finally
         {
-            await DeleteCountryAsync(firstCountry);
-            await DeleteCountryAsync(secondCountry);
+            if (firstCountry != null)
+                await CountryModelFactoryTests.DeleteCountryAsync(firstCountry);
+
+            if (secondCountry != null)
+                await CountryModelFactoryTests.DeleteCountryAsync(secondCountry);
+
             await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByAbbreviationCacheKey, "QS", 0);
         }
     }
@@ -205,7 +228,7 @@ public class StateProvinceServiceTests : ServiceTest
     [TestCase(true, "Hidden", "Visible")]
     public async Task ShouldFilterUnpublishedStateProvincesFromAllStateProvinces(bool showHidden, params string[] expectedNames)
     {
-        var country = await InsertCountryAsync("All states test country");
+        var country = await CountryModelFactoryTests.InsertCountryAsync("All states test country");
 
         try
         {
@@ -220,7 +243,7 @@ public class StateProvinceServiceTests : ServiceTest
         }
         finally
         {
-            await DeleteCountryAsync(country);
+            await CountryModelFactoryTests.DeleteCountryAsync(country);
             await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesAllCacheKey, showHidden);
         }
     }
@@ -257,15 +280,9 @@ public class StateProvinceServiceTests : ServiceTest
     public async Task ShouldSortStateProvincesWhenLocalizedNameCompletesAsynchronously(int alphaDisplayOrder, int bravoDisplayOrder, int charlieDisplayOrder, params string[] expectedNames)
     {
         var localizedNames = new Dictionary<string, string> { ["Alpha"] = "Zeta", ["Bravo"] = "Echo", ["Charlie"] = "Mike" };
-        var lookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var stateProvinceService = CreateStateProvinceService(async stateProvince =>
-        {
-            await Task.Yield();
-            await lookupGate.Task;
-
-            return localizedNames[stateProvince.Name];
-        });
-        var country = await InsertCountryAsync("Asynchronous name test country");
+        var lookup = new CountryServiceTests.PendingLookup();
+        var stateProvinceService = CreateStateProvinceService(stateProvince => lookup.GetAsync(() => localizedNames[stateProvince.Name]));
+        var country = await CountryModelFactoryTests.InsertCountryAsync("Asynchronous name test country");
 
         try
         {
@@ -273,16 +290,14 @@ public class StateProvinceServiceTests : ServiceTest
             await InsertStateProvinceAsync(country, "Bravo", bravoDisplayOrder);
             await InsertStateProvinceAsync(country, "Charlie", charlieDisplayOrder);
 
-            var sorting = stateProvinceService.GetStateProvincesByCountryIdAsync(country.Id, _englishLanguageId);
-            lookupGate.SetResult();
-            var stateProvinces = await sorting;
+            var stateProvinces = await lookup.RunAsync(() => stateProvinceService.GetStateProvincesByCountryIdAsync(country.Id, _englishLanguageId));
 
             stateProvinces.Select(stateProvince => stateProvince.Name).Should().Equal(expectedNames);
+            lookup.HandedOffWhilePending.Should().BeTrue();
         }
         finally
         {
-            lookupGate.TrySetResult();
-            await DeleteCountryAsync(country);
+            await CountryModelFactoryTests.DeleteCountryAsync(country);
             await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByCountryCacheKey, country.Id, _englishLanguageId, false);
         }
     }
@@ -291,15 +306,9 @@ public class StateProvinceServiceTests : ServiceTest
     [TestCase(1, 3, 2)]
     public async Task ShouldSurfaceLocalizedNameLookupFailureWhenSortingStateProvinces(int alphaDisplayOrder, int bravoDisplayOrder, int charlieDisplayOrder)
     {
-        var lookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var stateProvinceService = CreateStateProvinceService(async _ =>
-        {
-            await Task.Yield();
-            await lookupGate.Task;
-
-            throw new InvalidDataException("Localized name lookup failed.");
-        });
-        var country = await InsertCountryAsync("Failing name test country");
+        var lookup = new CountryServiceTests.PendingLookup(new InvalidDataException("Localized name lookup failed."));
+        var stateProvinceService = CreateStateProvinceService(stateProvince => lookup.GetAsync(() => stateProvince.Name));
+        var country = await CountryModelFactoryTests.InsertCountryAsync("Failing name test country");
 
         try
         {
@@ -307,15 +316,13 @@ public class StateProvinceServiceTests : ServiceTest
             await InsertStateProvinceAsync(country, "Bravo", bravoDisplayOrder);
             await InsertStateProvinceAsync(country, "Charlie", charlieDisplayOrder);
 
-            var sorting = stateProvinceService.GetStateProvincesByCountryIdAsync(country.Id, _englishLanguageId);
-            lookupGate.SetResult();
-
-            await FluentActions.Awaiting(() => sorting).Should().ThrowExactlyAsync<InvalidDataException>();
+            await FluentActions.Awaiting(() => lookup.RunAsync(() => stateProvinceService.GetStateProvincesByCountryIdAsync(country.Id, _englishLanguageId)))
+                .Should().ThrowExactlyAsync<InvalidDataException>();
+            lookup.HandedOffWhilePending.Should().BeTrue();
         }
         finally
         {
-            lookupGate.TrySetResult();
-            await DeleteCountryAsync(country);
+            await CountryModelFactoryTests.DeleteCountryAsync(country);
             await _staticCacheManager.RemoveAsync(NopDirectoryDefaults.StateProvincesByCountryCacheKey, country.Id, _englishLanguageId, false);
         }
     }
@@ -329,14 +336,6 @@ public class StateProvinceServiceTests : ServiceTest
             .Returns((StateProvince stateProvince, Expression<Func<StateProvince, string>> _, int? _, bool _, bool _) => getLocalizedName(stateProvince));
 
         return new StateProvinceService(_staticCacheManager, localizationService.Object, _stateProvinceRepository);
-    }
-
-    private async Task<Country> InsertCountryAsync(string name)
-    {
-        var country = new Country { Name = name };
-        await _countryService.InsertCountryAsync(country);
-
-        return country;
     }
 
     private async Task<StateProvince> InsertStateProvinceAsync(Country country, string name, int displayOrder, bool published = true, string abbreviation = null)
@@ -360,15 +359,12 @@ public class StateProvinceServiceTests : ServiceTest
             await _localizedEntityService.SaveLocalizedValueAsync(stateProvince, sp => sp.Name, name, languageId);
     }
 
-    private async Task DeleteCountryAsync(Country country, params int[] localizedLanguageIds)
+    private async Task RemoveLocalizedNamesAsync(Country country, params int[] localizedLanguageIds)
     {
         var stateProvinces = await _stateProvinceRepository.Table.Where(stateProvince => stateProvince.CountryId == country.Id).ToListAsync();
 
         foreach (var stateProvince in stateProvinces)
             foreach (var languageId in localizedLanguageIds)
                 await _localizedEntityService.SaveLocalizedValueAsync(stateProvince, sp => sp.Name, string.Empty, languageId);
-
-        await _stateProvinceRepository.DeleteAsync(stateProvinces);
-        await _countryService.DeleteCountryAsync(country);
     }
 }

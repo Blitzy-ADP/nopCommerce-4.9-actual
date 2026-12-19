@@ -176,7 +176,7 @@ public class CountryModelFactoryTests : WebTest
             .SingleAsync();
     }
 
-    private static async Task<Country> InsertCountryAsync(string name)
+    internal static async Task<Country> InsertCountryAsync(string name)
     {
         var country = new Country { Name = name };
         await GetService<ICountryService>().InsertCountryAsync(country);
@@ -184,7 +184,7 @@ public class CountryModelFactoryTests : WebTest
         return country;
     }
 
-    private static async Task DeleteCountryAsync(Country country)
+    internal static async Task DeleteCountryAsync(Country country)
     {
         var stateProvinceRepository = GetService<IRepository<StateProvince>>();
         var stateProvinces = await stateProvinceRepository.Table.Where(stateProvince => stateProvince.CountryId == country.Id).ToListAsync();

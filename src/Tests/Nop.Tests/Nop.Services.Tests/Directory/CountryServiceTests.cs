@@ -16,7 +16,7 @@ using NUnit.Framework;
 namespace Nop.Tests.Nop.Services.Tests.Directory;
 
 [TestFixture]
-public class CountryServiceTests : ServiceTest
+public class CountryServiceTests : BaseNopTest
 {
     private const int TIED_DISPLAY_ORDER = 10000;
 
@@ -28,6 +28,7 @@ public class CountryServiceTests : ServiceTest
     private ILocalizedEntityService _localizedEntityService;
     private IStaticCacheManager _staticCacheManager;
     private List<Country> _countries;
+    private HashSet<int> _localizedLanguageIds;
     private Language _language;
 
     [OneTimeSetUp]
@@ -38,11 +39,13 @@ public class CountryServiceTests : ServiceTest
         _localizedEntityService = GetService<ILocalizedEntityService>();
         _staticCacheManager = GetService<IStaticCacheManager>();
         _countries = new List<Country>();
+        _localizedLanguageIds = new HashSet<int>();
     }
 
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task GetAllCountriesAsyncShouldBreakDisplayOrderTiesByNameInRequestedLanguage(bool useTestLanguage)
+    [TestCase("Test")]
+    [TestCase("English")]
+    [TestCase("None")]
+    public async Task GetAllCountriesAsyncShouldBreakDisplayOrderTiesByNameInRequestedLanguage(string requestedLanguage)
     {
         try
         {
@@ -51,12 +54,26 @@ public class CountryServiceTests : ServiceTest
             var testLanguage = await InsertLanguageAsync();
             var (first, second, third) = await InsertTiedCountriesAsync();
             await SaveLocalizedNamesAsync(GetReversedLocalizedNames(first, second, third));
+            await SaveLocalizedNamesAsync(new Dictionary<int, string>
+            {
+                [first.Id] = "Edge Land 2",
+                [second.Id] = "Edge Land 3",
+                [third.Id] = "Edge Land 1"
+            }, englishLanguageId);
 
-            var countries = await _countryService.GetAllCountriesAsync(useTestLanguage ? testLanguage.Id : englishLanguageId);
+            var countries = await _countryService.GetAllCountriesAsync(requestedLanguage switch
+            {
+                "Test" => testLanguage.Id,
+                "English" => englishLanguageId,
+                _ => 0
+            });
 
-            GetTestCountryIds(countries).Should().Equal(useTestLanguage
-                ? new[] { third.Id, second.Id, first.Id }
-                : new[] { first.Id, second.Id, third.Id });
+            GetTestCountryIds(countries).Should().Equal(requestedLanguage switch
+            {
+                "Test" => new[] { third.Id, second.Id, first.Id },
+                "English" => new[] { third.Id, first.Id, second.Id },
+                _ => new[] { first.Id, second.Id, third.Id }
+            });
         }
         finally
         {
@@ -286,19 +303,14 @@ public class CountryServiceTests : ServiceTest
             var testLanguage = await InsertLanguageAsync();
             var (first, second, third) = await InsertTiedCountriesAsync();
             var localizedNames = GetReversedLocalizedNames(first, second, third);
-            var lookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var countryService = CreateCountryService(CreateLocalizationService(async country =>
-            {
-                await lookupGate.Task;
+            var lookup = new PendingLookup();
+            var countryService = CreateCountryService(CreateLocalizationService(country =>
+                lookup.GetAsync(() => localizedNames.GetValueOrDefault(country.Id, country.Name))).Object);
 
-                return localizedNames.GetValueOrDefault(country.Id, country.Name);
-            }).Object);
-
-            var countriesTask = countryService.GetAllCountriesAsync(testLanguage.Id);
-            lookupGate.SetResult();
-            var countries = await countriesTask;
+            var countries = await lookup.RunAsync(() => countryService.GetAllCountriesAsync(testLanguage.Id));
 
             GetTestCountryIds(countries).Should().Equal(third.Id, second.Id, first.Id);
+            lookup.HandedOffWhilePending.Should().BeTrue();
         }
         finally
         {
@@ -313,15 +325,12 @@ public class CountryServiceTests : ServiceTest
         {
             var testLanguage = await InsertLanguageAsync();
             await InsertTiedCountriesAsync();
-            var countryService = CreateCountryService(CreateLocalizationService(async _ =>
-            {
-                await Task.Yield();
+            var lookup = new PendingLookup(new InvalidDataException());
+            var countryService = CreateCountryService(CreateLocalizationService(country => lookup.GetAsync(() => country.Name)).Object);
 
-                throw new InvalidDataException();
-            }).Object);
-
-            await countryService.Awaiting(service => service.GetAllCountriesAsync(testLanguage.Id))
+            await countryService.Awaiting(service => lookup.RunAsync(() => service.GetAllCountriesAsync(testLanguage.Id)))
                 .Should().ThrowAsync<InvalidDataException>();
+            lookup.HandedOffWhilePending.Should().BeTrue();
         }
         finally
         {
@@ -409,23 +418,27 @@ public class CountryServiceTests : ServiceTest
         return _language;
     }
 
-    private async Task SaveLocalizedNamesAsync(IReadOnlyDictionary<int, string> localizedNames)
+    private async Task SaveLocalizedNamesAsync(IReadOnlyDictionary<int, string> localizedNames, int? languageId = null)
     {
+        var localizedLanguageId = languageId ?? _language.Id;
+        _localizedLanguageIds.Add(localizedLanguageId);
+
         foreach (var country in _countries.Where(country => localizedNames.ContainsKey(country.Id)))
-            await _localizedEntityService.SaveLocalizedValueAsync(country, c => c.Name, localizedNames[country.Id], _language.Id);
+            await _localizedEntityService.SaveLocalizedValueAsync(country, c => c.Name, localizedNames[country.Id], localizedLanguageId);
     }
 
     private async Task CleanUpAsync()
     {
         foreach (var country in _countries)
         {
-            if (_language != null)
-                await _localizedEntityService.SaveLocalizedValueAsync(country, c => c.Name, string.Empty, _language.Id);
+            foreach (var languageId in _localizedLanguageIds)
+                await _localizedEntityService.SaveLocalizedValueAsync(country, c => c.Name, string.Empty, languageId);
 
             await _countryService.DeleteCountryAsync(country);
         }
 
         _countries.Clear();
+        _localizedLanguageIds.Clear();
 
         if (_language != null)
             await _languageService.DeleteLanguageAsync(_language);
@@ -434,5 +447,46 @@ public class CountryServiceTests : ServiceTest
 
         await _staticCacheManager.RemoveByPrefixAsync(NopEntityCacheDefaults<Country>.Prefix);
         await _staticCacheManager.RemoveByPrefixAsync(NopEntityCacheDefaults<LocalizedProperty>.Prefix);
+    }
+
+    internal sealed class PendingLookup
+    {
+        private readonly Exception _fault;
+        private readonly TaskCompletionSource _gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskScheduler _scheduler = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+        private int _lookups;
+
+        public PendingLookup(Exception fault = null)
+        {
+            _fault = fault;
+        }
+
+        public bool HandedOffWhilePending { get; private set; }
+
+        public Task<T> RunAsync<T>(Func<Task<T>> serviceCall)
+        {
+            return Task.Factory.StartNew(serviceCall, CancellationToken.None, TaskCreationOptions.None, _scheduler).Unwrap();
+        }
+
+        public async Task<string> GetAsync(Func<string> getName)
+        {
+            if (Interlocked.Increment(ref _lookups) == 1)
+            {
+                HandedOffWhilePending = TaskScheduler.Current == _scheduler;
+                _ = Task.Factory.StartNew(Complete, CancellationToken.None, TaskCreationOptions.None, _scheduler);
+            }
+
+            await _gate.Task;
+
+            return getName();
+        }
+
+        private void Complete()
+        {
+            if (_fault == null)
+                _gate.SetResult();
+            else
+                _gate.SetException(_fault);
+        }
     }
 }
