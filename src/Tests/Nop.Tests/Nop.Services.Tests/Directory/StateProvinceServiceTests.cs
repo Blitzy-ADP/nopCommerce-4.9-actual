@@ -143,7 +143,7 @@ public class StateProvinceServiceTests : BaseNopTest
     }
 
     [Test]
-    public async Task ShouldNotResolveLowerCaseStateProvinceAbbreviation()
+    public async Task ShouldNotResolveLowerCaseStateProvinceAbbreviationUnderCaseSensitiveSqliteCollation()
     {
         var country = await CountryModelFactoryTests.InsertCountryAsync("Abbreviation case test country");
 

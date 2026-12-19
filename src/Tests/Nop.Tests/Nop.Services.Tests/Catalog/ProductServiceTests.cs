@@ -1,8 +1,20 @@
 ﻿using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Nop.Core;
+using Nop.Core.Caching;
 using Nop.Core.Domain.Catalog;
+using Nop.Core.Domain.Discounts;
+using Nop.Core.Domain.Localization;
 using Nop.Core.Domain.Orders;
+using Nop.Core.Domain.Shipping;
 using Nop.Data;
 using Nop.Services.Catalog;
+using Nop.Services.Customers;
+using Nop.Services.Localization;
+using Nop.Services.Security;
+using Nop.Services.Shipping.Date;
+using Nop.Services.Stores;
+using Nop.Services.Vendors;
 using NUnit.Framework;
 
 namespace Nop.Tests.Nop.Services.Tests.Catalog;
@@ -420,19 +432,19 @@ public class ProductServiceTests : ServiceTest
         products.Select(p => p.Name).Should().Equal(expectedNames);
     }
 
-    [TestCase("%", EdgeProductName)]
-    [TestCase("_", EdgeProductName)]
+    [TestCase("%", EDGE_PRODUCT_NAME)]
+    [TestCase("_", EDGE_PRODUCT_NAME)]
     [TestCase("'", "Levi's 511 Jeans")]
     [TestCase("\"", "Nike SB Zoom Stefan Janoski \"Medium Mint\"")]
-    [TestCase("crème", EdgeProductName)]
-    [TestCase("brûlée", EdgeProductName)]
+    [TestCase("crème", EDGE_PRODUCT_NAME)]
+    [TestCase("brûlée", EDGE_PRODUCT_NAME)]
     [TestCase("brulee")]
-    [TestCase("日本茶", EdgeProductName)]
-    [TestCase("Ελληνικά", EdgeProductName)]
+    [TestCase("日本茶", EDGE_PRODUCT_NAME)]
+    [TestCase("Ελληνικά", EDGE_PRODUCT_NAME)]
     [TestCase("lEvI'S 511 jEaNs", "Levi's 511 Jeans")]
     public async Task SearchProductsShouldMatchKeywordCharactersLiterally(string keywords, params string[] expectedNames)
     {
-        var product = new Product { Name = EdgeProductName, Published = true };
+        var product = new Product { Name = EDGE_PRODUCT_NAME, Published = true };
         await _productService.InsertProductAsync(product);
 
         try
@@ -604,8 +616,8 @@ public class ProductServiceTests : ServiceTest
 
         try
         {
-            var getCrossSellProductsByProductIds = typeof(ProductService).GetMethod("GetCrossSellProductsByProductIdsAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            var crossSellProducts = await (Task<IList<CrossSellProduct>>)getCrossSellProductsByProductIds.Invoke(_productService, [await GetProductIdsAsync(skus), false]);
+            var productService = ActivatorUtilities.CreateInstance<CrossSellLookupProductService>(ServiceProvider);
+            var crossSellProducts = await productService.GetCrossSellProductsAsync(await GetProductIdsAsync(skus), false);
 
             crossSellProducts.Select(csp => csp.Id).Should().Equal(Enumerable.Repeat(crossSellProduct.Id, expectedCount));
         }
@@ -712,7 +724,7 @@ public class ProductServiceTests : ServiceTest
         FluentActions.Invoking(() => _productService.ParseAllowedQuantities(null)).Should().Throw<ArgumentNullException>();
     }
 
-    private const string EdgeProductName = "Edge 100% crème_brûlée 日本茶 Ελληνικά";
+    private const string EDGE_PRODUCT_NAME = "Edge 100% crème_brûlée 日本茶 Ελληνικά";
 
     private static async Task<List<int>> GetIdsAsync(string values, Func<string, Task<int>> getIdByName)
     {
@@ -767,6 +779,42 @@ public class ProductServiceTests : ServiceTest
         await _productService.InsertCrossSellProductAsync(crossSellProduct);
 
         return crossSellProduct;
+    }
+
+    private class CrossSellLookupProductService : ProductService
+    {
+        public CrossSellLookupProductService(CatalogSettings catalogSettings, IAclService aclService, ICustomerService customerService,
+            IDateRangeService dateRangeService, ILanguageService languageService, ILocalizationService localizationService,
+            IProductAttributeParser productAttributeParser, IProductAttributeService productAttributeService,
+            IRepository<Category> categoryRepository, IRepository<CrossSellProduct> crossSellProductRepository,
+            IRepository<DiscountProductMapping> discountProductMappingRepository, IRepository<LocalizedProperty> localizedPropertyRepository,
+            IRepository<Manufacturer> manufacturerRepository, IRepository<Product> productRepository,
+            IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
+            IRepository<ProductAttributeMapping> productAttributeMappingRepository,
+            IRepository<ProductCategory> productCategoryRepository, IRepository<ProductManufacturer> productManufacturerRepository,
+            IRepository<ProductPicture> productPictureRepository, IRepository<ProductProductTagMapping> productTagMappingRepository,
+            IRepository<ProductSpecificationAttribute> productSpecificationAttributeRepository, IRepository<ProductTag> productTagRepository,
+            IRepository<ProductVideo> productVideoRepository, IRepository<ProductWarehouseInventory> productWarehouseInventoryRepository,
+            IRepository<RelatedProduct> relatedProductRepository, IRepository<Shipment> shipmentRepository,
+            IRepository<StockQuantityHistory> stockQuantityHistoryRepository, IRepository<TierPrice> tierPriceRepository,
+            ISearchPluginManager searchPluginManager, IStaticCacheManager staticCacheManager, IVendorService vendorService,
+            IStoreMappingService storeMappingService, IWorkContext workContext, LocalizationSettings localizationSettings) : base(
+            catalogSettings, aclService, customerService, dateRangeService, languageService, localizationService,
+            productAttributeParser, productAttributeService, categoryRepository, crossSellProductRepository,
+            discountProductMappingRepository, localizedPropertyRepository, manufacturerRepository, productRepository,
+            productAttributeCombinationRepository, productAttributeMappingRepository, productCategoryRepository,
+            productManufacturerRepository, productPictureRepository, productTagMappingRepository,
+            productSpecificationAttributeRepository, productTagRepository, productVideoRepository,
+            productWarehouseInventoryRepository, relatedProductRepository, shipmentRepository, stockQuantityHistoryRepository,
+            tierPriceRepository, searchPluginManager, staticCacheManager, vendorService, storeMappingService, workContext,
+            localizationSettings)
+        {
+        }
+
+        public async Task<IList<CrossSellProduct>> GetCrossSellProductsAsync(int[] productIds, bool showHidden)
+        {
+            return await GetCrossSellProductsByProductIdsAsync(productIds, showHidden);
+        }
     }
 
     #endregion

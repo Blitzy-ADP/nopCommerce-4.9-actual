@@ -345,7 +345,6 @@ public class VendorServiceTests : BaseNopTest
     [TestCase("Cafe", "Cafe Plain")]
     [TestCase("pure", "100% Pure", "100x Pure")]
     [TestCase("cAFé", "Café Ünïcode")]
-    [TestCase("ÜNÏCODE")]
     [TestCase("No such vendor")]
     [TestCase(null, "100% Pure", "100x Pure", "Under_score", "UnderXscore", "O'Brien & Sons", "Café Ünïcode", "Cafe Plain")]
     [TestCase("   ", "100% Pure", "100x Pure", "Under_score", "UnderXscore", "O'Brien & Sons", "Café Ünïcode", "Cafe Plain")]
@@ -373,7 +372,6 @@ public class VendorServiceTests : BaseNopTest
     [TestCase("josé", "Café Ünïcode")]
     [TestCase("jose@", "Cafe Plain")]
     [TestCase("SALE100", "100% Pure", "100x Pure")]
-    [TestCase("JOSÉ")]
     [TestCase("nobody" + EMAIL_DOMAIN)]
     [TestCase(null, "100% Pure", "100x Pure", "Under_score", "UnderXscore", "O'Brien & Sons", "Café Ünïcode", "Cafe Plain")]
     [TestCase("   ", "100% Pure", "100x Pure", "Under_score", "UnderXscore", "O'Brien & Sons", "Café Ünïcode", "Cafe Plain")]
@@ -386,6 +384,24 @@ public class VendorServiceTests : BaseNopTest
             var vendors = await _vendorService.GetAllVendorsAsync(name: NAME_TOKEN, email: email, showHidden: true);
 
             vendors.Select(v => v.Name).Should().Equal(WithToken(expectedNames));
+        }
+        finally
+        {
+            await RemoveCreatedEntitiesAsync();
+        }
+    }
+
+    [TestCase("ÜNÏCODE", EMAIL_DOMAIN)]
+    [TestCase(NAME_TOKEN, "JOSÉ")]
+    public async Task GetAllVendorsShouldNotFoldNonAsciiCaseUnderSqliteLike(string name, string email)
+    {
+        try
+        {
+            await CreateFilterVendorsAsync();
+
+            var vendors = await _vendorService.GetAllVendorsAsync(name: name, email: email, showHidden: true);
+
+            vendors.Should().BeEmpty();
         }
         finally
         {

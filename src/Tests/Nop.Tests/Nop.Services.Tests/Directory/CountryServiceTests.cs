@@ -250,7 +250,7 @@ public class CountryServiceTests : BaseNopTest
     }
 
     [Test]
-    public async Task GetCountryByIsoCodeShouldNotNormalizeLowerCaseCode()
+    public async Task GetCountryByIsoCodeShouldNotNormalizeLowerCaseCodeUnderCaseSensitiveSqliteCollation()
     {
         try
         {
