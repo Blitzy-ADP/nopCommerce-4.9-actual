@@ -1,4 +1,5 @@
 ﻿using FluentAssertions;
+using Moq;
 using Nop.Core;
 using Nop.Core.Domain.Directory;
 using Nop.Data;
@@ -267,20 +268,10 @@ public class CurrencyServiceTests : ServiceTest<Currency>
 
     [TestCase("inr", "INR")]
     [TestCase("INR", "INR")]
+    [SetCulture("tr-TR")]
     public async Task CanGetCurrencyByCodeUnderTurkishCulture(string currencyCode, string expectedCurrencyCode)
     {
-        var currentCulture = System.Globalization.CultureInfo.CurrentCulture;
-
-        try
-        {
-            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
-
-            ((await _currencyService.GetCurrencyByCodeAsync(currencyCode))?.CurrencyCode).Should().Be(expectedCurrencyCode);
-        }
-        finally
-        {
-            System.Globalization.CultureInfo.CurrentCulture = currentCulture;
-        }
+        ((await _currencyService.GetCurrencyByCodeAsync(currencyCode))?.CurrencyCode).Should().Be(expectedCurrencyCode);
     }
 
     [Test]
@@ -303,10 +294,34 @@ public class CurrencyServiceTests : ServiceTest<Currency>
     [TestCase(false, int.MaxValue)]
     public async Task CanGetAllCurrenciesForStore(bool showHidden, int storeId)
     {
-        var currencies = await _currencyService.GetAllCurrenciesAsync(showHidden);
+        var deniedCurrency = new Currency
+        {
+            Name = "Store denied",
+            CurrencyCode = "SDN",
+            Rate = 1,
+            Published = true
+        };
+        await _currencyService.InsertCurrencyAsync(deniedCurrency);
 
-        (await _currencyService.GetAllCurrenciesAsync(showHidden, storeId)).Select(currency => currency.Id)
-            .Should().Equal(currencies.Select(currency => currency.Id));
+        try
+        {
+            var storeMappingService = new Mock<IStoreMappingService>();
+            storeMappingService
+                .Setup(service => service.AuthorizeAsync(It.IsAny<Currency>(), storeId))
+                .ReturnsAsync((Currency currency, int _) => currency.Id != deniedCurrency.Id);
+            var currencyService = CreateCurrencyService(_currencyUsd.Id, _currencyUsd.Id, storeMappingService.Object);
+            var currencyIds = (await _currencyService.GetAllCurrenciesAsync(showHidden)).Select(currency => currency.Id).ToList();
+
+            currencyIds.Should().Contain(deniedCurrency.Id).And.Contain(_currencyUsd.Id);
+            (await currencyService.GetAllCurrenciesAsync(showHidden)).Select(currency => currency.Id)
+                .Should().Equal(currencyIds);
+            (await currencyService.GetAllCurrenciesAsync(showHidden, storeId)).Select(currency => currency.Id)
+                .Should().Equal(currencyIds.Where(id => id != deniedCurrency.Id));
+        }
+        finally
+        {
+            await _currencyService.DeleteCurrencyAsync(deniedCurrency);
+        }
     }
 
     private Task<decimal> ConvertAsync(ICurrencyService currencyService, string conversion, decimal amount, Currency currency)
@@ -323,13 +338,13 @@ public class CurrencyServiceTests : ServiceTest<Currency>
         };
     }
 
-    private ICurrencyService CreateCurrencyService(int primaryStoreCurrencyId, int primaryExchangeRateCurrencyId)
+    private ICurrencyService CreateCurrencyService(int primaryStoreCurrencyId, int primaryExchangeRateCurrencyId, IStoreMappingService storeMappingService = null)
     {
         return new CurrencyService(new CurrencySettings
         {
             PrimaryStoreCurrencyId = primaryStoreCurrencyId,
             PrimaryExchangeRateCurrencyId = primaryExchangeRateCurrencyId
-        }, _exchangeRatePluginManager, GetService<IRepository<Currency>>(), GetService<IStoreMappingService>());
+        }, _exchangeRatePluginManager, GetService<IRepository<Currency>>(), storeMappingService ?? GetService<IStoreMappingService>());
     }
 
     private static Currency CreateZeroRateCurrency()

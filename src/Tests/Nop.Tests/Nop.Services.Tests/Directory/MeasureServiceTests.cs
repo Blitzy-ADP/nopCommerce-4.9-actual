@@ -229,20 +229,10 @@ public class MeasureServiceTests : ServiceTest
 
     [TestCase("INCHES", "inches")]
     [TestCase("MILLIMETRES", "millimetres")]
+    [SetCulture("tr-TR")]
     public async Task CanGetMeasureDimensionBySystemKeywordUnderTurkishCulture(string systemKeyword, string expectedSystemKeyword)
     {
-        var currentCulture = System.Globalization.CultureInfo.CurrentCulture;
-
-        try
-        {
-            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
-
-            ((await _measureService.GetMeasureDimensionBySystemKeywordAsync(systemKeyword))?.SystemKeyword).Should().Be(expectedSystemKeyword);
-        }
-        finally
-        {
-            System.Globalization.CultureInfo.CurrentCulture = currentCulture;
-        }
+        ((await _measureService.GetMeasureDimensionBySystemKeywordAsync(systemKeyword))?.SystemKeyword).Should().Be(expectedSystemKeyword);
     }
 
     private Task<decimal> ConvertWithPrimaryMeasureAsync(string conversion, decimal value, MeasureWeight measureWeight, MeasureDimension measureDimension)

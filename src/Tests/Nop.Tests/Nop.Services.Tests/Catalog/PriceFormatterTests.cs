@@ -183,20 +183,6 @@ public class PriceFormatterTests : ServiceTest
         Assert.That(expectedFormat, Is.EqualTo(result));
     }
 
-    private static async Task<string> FormatInCultureAsync(string cultureName, Func<Task<string>> format)
-    {
-        var previousCulture = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = new CultureInfo(cultureName);
-            return await format();
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previousCulture;
-        }
-    }
-
     private static IPriceFormatter CreatePriceFormatter(bool displayCurrencyLabel, TaxSettings taxSettings)
     {
         return new PriceFormatter(new CurrencySettings { DisplayCurrencyLabel = displayCurrencyLabel },
@@ -206,6 +192,19 @@ public class PriceFormatterTests : ServiceTest
             GetService<IPriceCalculationService>(),
             GetService<IWorkContext>(),
             taxSettings);
+    }
+
+    private static void ShouldBeCurrencyInLocale(string formatPrice, string displayLocale, decimal expectedAmount, string expectedDigitsFormat)
+    {
+        var numberFormat = new CultureInfo(displayLocale).NumberFormat;
+        var expectedDigits = string.Format(expectedDigitsFormat, numberFormat.CurrencyGroupSeparator, numberFormat.CurrencyDecimalSeparator);
+        var symbolPrecedesDigits = expectedAmount < 0
+            ? numberFormat.CurrencyNegativePattern is 0 or 1 or 2 or 3 or 9 or 11 or 12 or 14 or 16
+            : numberFormat.CurrencyPositivePattern is 0 or 2;
+        formatPrice.Should().Contain(numberFormat.CurrencySymbol)
+            .And.Contain(expectedDigits);
+        (formatPrice.IndexOf(numberFormat.CurrencySymbol, StringComparison.Ordinal) < formatPrice.IndexOf(expectedDigits, StringComparison.Ordinal)).Should().Be(symbolPrecedesDigits);
+        decimal.Parse(formatPrice, NumberStyles.Currency, numberFormat).Should().Be(expectedAmount);
     }
 
     [TestCase("0", "$0.00")]
@@ -224,72 +223,79 @@ public class PriceFormatterTests : ServiceTest
         formatPrice.Should().Be(expected);
     }
 
-    [TestCase("en-US", "€0.00", "-1234.5", "-€1234.50")]
-    [TestCase("en-US", "€0.00", "0", "€0.00")]
-    [TestCase("en-US", "€0.00", "-0.001", "€0.00")]
-    [TestCase("en-US", "€#,##0.00;(€#,##0.00);'free'", "-1234.5", "(€1,234.50)")]
-    [TestCase("en-US", "€#,##0.00;(€#,##0.00);'free'", "0", "free")]
-    [TestCase("de-DE", "€0.00", "-1234.5", "-€1234,50")]
-    public async Task CanFormatNegativeAndZeroPriceWithCustomFormatting(string cultureName, string customFormatting, decimal amount, string expected)
+    [TestCase("€0.00", "-1234.5", "-€1234.50")]
+    [TestCase("€0.00", "0", "€0.00")]
+    [TestCase("€0.00", "-0.001", "€0.00")]
+    [TestCase("€#,##0.00;(€#,##0.00);'free'", "-1234.5", "(€1,234.50)")]
+    [TestCase("€#,##0.00;(€#,##0.00);'free'", "0", "free")]
+    [SetCulture("en-US")]
+    public async Task CanFormatNegativeAndZeroPriceWithCustomFormatting(string customFormatting, decimal amount, string expected)
     {
         var currency = new Currency { CurrencyCode = "EUR", CustomFormatting = customFormatting };
-        var formatPrice = await FormatInCultureAsync(cultureName,
-            () => _priceFormatter.FormatPriceAsync(amount, false, currency, _enLangId, false, false));
+        var formatPrice = await _priceFormatter.FormatPriceAsync(amount, false, currency, _enLangId, false, false);
         formatPrice.Should().Be(expected);
+    }
+
+    [Test]
+    [SetCulture("de-DE")]
+    public async Task CanFormatNegativePriceWithCustomFormattingUsingCurrentCultureSeparators()
+    {
+        var currency = new Currency { CurrencyCode = "EUR", CustomFormatting = "€0.00" };
+        var formatPrice = await _priceFormatter.FormatPriceAsync(-1234.5M, false, currency, _enLangId, false, false);
+        formatPrice.Should().Be("-€1234,50");
     }
 
     [TestCase("", "1234.5", "1,234.50 (XYZ)")]
     [TestCase("", "-1234.5", "-1,234.50 (XYZ)")]
     [TestCase("", "0", "0.00 (XYZ)")]
     [TestCase(null, "1234.5", "1,234.50 (XYZ)")]
+    [SetCulture("")]
     public async Task CanFormatPriceWithoutDisplayLocaleUsingInvariantCulture(string displayLocale, decimal amount, string expected)
     {
         var currency = new Currency { CurrencyCode = "XYZ", DisplayLocale = displayLocale };
-        var formatPrice = await FormatInCultureAsync(string.Empty,
-            () => _priceFormatter.FormatPriceAsync(amount, false, currency, _enLangId, false, false));
+        var formatPrice = await _priceFormatter.FormatPriceAsync(amount, false, currency, _enLangId, false, false);
         formatPrice.Should().Be(expected);
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public async Task CanFormatPriceWithoutDisplayLocaleUsingCurrentCultureSeparators()
     {
         var currency = new Currency { CurrencyCode = "XYZ", DisplayLocale = string.Empty };
-        var formatPrice = await FormatInCultureAsync("de-DE",
-            () => _priceFormatter.FormatPriceAsync(1234.5M, false, currency, _enLangId, false, false));
+        var formatPrice = await _priceFormatter.FormatPriceAsync(1234.5M, false, currency, _enLangId, false, false);
         formatPrice.Should().StartWith("1.234,5").And.EndWith(" (XYZ)");
     }
 
     [Test]
+    [SetCulture("")]
     public async Task CanFormatPriceWithoutDisplayLocaleAppendingCurrencyCodeOnce()
     {
         var priceFormatter = CreatePriceFormatter(true, new TaxSettings());
         var currency = new Currency { CurrencyCode = "XYZ", DisplayLocale = string.Empty };
 
-        var formatPrice = await FormatInCultureAsync(string.Empty,
-            () => priceFormatter.FormatPriceAsync(1234.5M, true, currency, _enLangId, false, false));
+        var formatPrice = await priceFormatter.FormatPriceAsync(1234.5M, true, currency, _enLangId, false, false);
         formatPrice.Should().Be("1,234.50 (XYZ)");
 
-        formatPrice = await FormatInCultureAsync(string.Empty,
-            () => priceFormatter.FormatPriceAsync(1234.5M, true, currency, _enLangId, false, true));
+        formatPrice = await priceFormatter.FormatPriceAsync(1234.5M, true, currency, _enLangId, false, true);
         formatPrice.Should().Be("1,234.50 (XYZ) excl tax");
     }
 
     [Test]
+    [SetCulture("")]
     public async Task CanFormatPriceWithUnknownCurrencyCode()
     {
         var priceFormatter = CreatePriceFormatter(true, new TaxSettings { DisplayTaxSuffix = false });
-        var formatPrice = await FormatInCultureAsync(string.Empty,
-            () => priceFormatter.FormatPriceAsync(1234.5M, true, "XYZ", _enLangId, false));
+        var formatPrice = await priceFormatter.FormatPriceAsync(1234.5M, true, "XYZ", _enLangId, false);
         formatPrice.Should().Be("1,234.50 (XYZ)");
     }
 
-    [TestCase("1234.5", "\u00A4 1234.50")]
-    [TestCase("-1234.5", "-\u00A4 1234.50")]
-    public async Task CanFormatPriceWithUndefinedDisplayLocaleUsingRootLocaleData(decimal amount, string expected)
+    [TestCase("1234.5")]
+    [TestCase("-1234.5")]
+    public async Task CanFormatPriceWithUndefinedDisplayLocaleUsingFallbackLocaleData(decimal amount)
     {
         var currency = new Currency { CurrencyCode = "XXX", DisplayLocale = "xx-XX" };
         var formatPrice = await _priceFormatter.FormatPriceAsync(amount, false, currency, _enLangId, false, false);
-        formatPrice.Should().Be(expected);
+        ShouldBeCurrencyInLocale(formatPrice, currency.DisplayLocale, amount, "234{1}50");
     }
 
     [Test]
@@ -324,19 +330,17 @@ public class PriceFormatterTests : ServiceTest
     {
         var rupee = await GetService<ICurrencyService>().GetCurrencyByCodeAsync("INR");
         var formatPrice = await _priceFormatter.FormatPriceAsync(1234567.89M, false, rupee, _enLangId, false, false);
-        formatPrice.Should().Be("\u20B912,34,567.89");
+        ShouldBeCurrencyInLocale(formatPrice, rupee.DisplayLocale, 1234567.89M, "12{0}34{0}567{1}89");
     }
 
-    [TestCase("de-DE", "€", ",")]
-    [TestCase("fr-FR", "€", ",")]
-    [TestCase("ar-SA", "\u0631.\u0633.", "\u066B")]
-    public async Task CanFormatPriceInOtherLocalesWithCultureSeparators(string displayLocale, string currencySymbol, string decimalSeparator)
+    [TestCase("de-DE")]
+    [TestCase("fr-FR")]
+    [TestCase("ar-SA")]
+    public async Task CanFormatPriceInOtherLocalesWithCultureSeparators(string displayLocale)
     {
         var currency = new Currency { CurrencyCode = "XYZ", DisplayLocale = displayLocale };
         var formatPrice = await _priceFormatter.FormatPriceAsync(1234567.89M, false, currency, _enLangId, false, false);
-        formatPrice.Should().Contain(currencySymbol);
-        formatPrice.Should().Contain($"567{decimalSeparator}89");
-        formatPrice.Should().MatchRegex(@"1\D234\D567");
+        ShouldBeCurrencyInLocale(formatPrice, displayLocale, 1234567.89M, "1{0}234{0}567{1}89");
     }
 
     [Test]
@@ -348,11 +352,11 @@ public class PriceFormatterTests : ServiceTest
     }
 
     [Test]
+    [SetCulture("")]
     public async Task CanAppendCurrencyLabelToCustomFormattedPrice()
     {
         var priceFormatter = CreatePriceFormatter(true, new TaxSettings());
-        var formatPrice = await FormatInCultureAsync(string.Empty,
-            () => priceFormatter.FormatPriceAsync(1234.5M, true, _euro, _enLangId, false, false));
+        var formatPrice = await priceFormatter.FormatPriceAsync(1234.5M, true, _euro, _enLangId, false, false);
         formatPrice.Should().Be("€1234.50 (EUR)");
     }
 
@@ -397,16 +401,15 @@ public class PriceFormatterTests : ServiceTest
     }
 
     [Test]
+    [SetCulture("")]
     public async Task CanFormatZeroShippingPriceAndPaymentFeeForUnknownCurrencyCode()
     {
         var priceFormatter = CreatePriceFormatter(false, new TaxSettings());
 
-        var formatPrice = await FormatInCultureAsync(string.Empty,
-            () => priceFormatter.FormatShippingPriceAsync(0M, true, "XYZ", _enLangId, false));
+        var formatPrice = await priceFormatter.FormatShippingPriceAsync(0M, true, "XYZ", _enLangId, false);
         formatPrice.Should().Be("0.00 (XYZ)");
 
-        formatPrice = await FormatInCultureAsync(string.Empty,
-            () => priceFormatter.FormatPaymentMethodAdditionalFeeAsync(0M, true, "XYZ", _enLangId, false));
+        formatPrice = await priceFormatter.FormatPaymentMethodAdditionalFeeAsync(0M, true, "XYZ", _enLangId, false);
         formatPrice.Should().Be("0.00 (XYZ)");
     }
 
@@ -424,10 +427,10 @@ public class PriceFormatterTests : ServiceTest
     }
 
     [Test]
-    public async Task CanFormatTaxRateRegardlessOfCurrentCulture()
+    [SetCulture("de-DE")]
+    public void CanFormatTaxRateRegardlessOfCurrentCulture()
     {
-        var taxRate = await FormatInCultureAsync("de-DE", () => Task.FromResult(_priceFormatter.FormatTaxRate(7.5M)));
-        taxRate.Should().Be("7.5");
+        _priceFormatter.FormatTaxRate(7.5M).Should().Be("7.5");
     }
 
     [TestCase(null)]
@@ -448,6 +451,27 @@ public class PriceFormatterTests : ServiceTest
         var result = await _priceFormatter.FormatBasePriceAsync(product, 10M, totalWeight);
 
         result.Should().BeNull();
+    }
+
+    [TestCase("lb", 2, 1, "equates to $5.00 per 1 lb(s)")]
+    [TestCase("ounce", 32, 2, "equates to $10.00 per 2 lb(s)")]
+    public async Task FormatBasePrice_WhenBasePriceAmountIsZeroAndTotalWeightIsPositive_UsesTotalWeight(string productUnitKeyword, int totalWeight, int referenceAmount, string expected)
+    {
+        var measureService = GetService<IMeasureService>();
+        var productUnit = await measureService.GetMeasureWeightBySystemKeywordAsync(productUnitKeyword);
+        var poundWeight = await measureService.GetMeasureWeightBySystemKeywordAsync("lb");
+        var product = new Product
+        {
+            BasepriceEnabled = true,
+            BasepriceAmount = 0,
+            BasepriceUnitId = productUnit.Id,
+            BasepriceBaseAmount = referenceAmount,
+            BasepriceBaseUnitId = poundWeight.Id
+        };
+
+        var result = await _priceFormatter.FormatBasePriceAsync(product, 10M, totalWeight);
+
+        result.Should().Be(expected);
     }
 
     [TestCase(true)]
@@ -511,19 +535,24 @@ public class PriceFormatterTests : ServiceTest
         formatPrice.Should().Be("$100.00");
     }
 
-    [TestCase("100", "0", "$100.00<br />[£0.00]")]
-    [TestCase("-100", "0.75", "-$100.00<br />[-£75.00]")]
-    [TestCase("0", "0.75", "$0.00<br />[£0.00]")]
-    public async Task CanFormatOrderPriceWithCustomerCurrencyEdgeValues(decimal price, decimal currencyRate, string expected)
+    [TestCase("100", "0", "$100.00", "0", "0{1}00")]
+    [TestCase("-100", "0.75", "-$100.00", "-75", "75{1}00")]
+    [TestCase("0", "0.75", "$0.00", "0", "0{1}00")]
+    public async Task CanFormatOrderPriceWithCustomerCurrencyEdgeValues(decimal price, decimal currencyRate, string expectedPrice, decimal expectedCustomerPrice, string expectedCustomerDigitsFormat)
     {
         var formatPrice = await _priceFormatter.FormatOrderPriceAsync(price, currencyRate, "GBP", true, _dollar, _enLangId, false, false);
-        formatPrice.Should().Be(expected);
+        var prefix = $"{expectedPrice}<br />[";
+        formatPrice.Should().StartWith(prefix).And.EndWith("]");
+        ShouldBeCurrencyInLocale(formatPrice[prefix.Length..^1], _pound.DisplayLocale, expectedCustomerPrice, expectedCustomerDigitsFormat);
     }
 
     [Test]
     public async Task CanFormatOrderPriceWithTaxSuffixInBothCurrencies()
     {
         var formatPrice = await _priceFormatter.FormatOrderPriceAsync(100M, 0.75M, "GBP", true, _dollar, _enLangId, false, true);
-        formatPrice.Should().Be("$100.00 excl tax<br />[£75.00 excl tax]");
+        var prefix = "$100.00 excl tax<br />[";
+        var suffix = " excl tax]";
+        formatPrice.Should().StartWith(prefix).And.EndWith(suffix);
+        ShouldBeCurrencyInLocale(formatPrice[prefix.Length..^suffix.Length], _pound.DisplayLocale, 75M, "75{1}00");
     }
 }

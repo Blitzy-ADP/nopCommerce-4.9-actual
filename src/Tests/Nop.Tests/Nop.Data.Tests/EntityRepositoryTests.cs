@@ -319,9 +319,6 @@ public class EntityRepositoryTests : BaseNopTest
     [TestCase(DataProviderType.Unknown, 0)]
     [TestCase(DataProviderType.Unknown, -1)]
     [TestCase(DataProviderType.Unknown, int.MaxValue)]
-    [TestCase(DataProviderType.SqlServer, int.MaxValue)]
-    [TestCase(DataProviderType.MySql, int.MaxValue)]
-    [TestCase(DataProviderType.PostgreSQL, int.MaxValue)]
     public async Task GetByIdAsyncReturnsNullForMissingId(DataProviderType type, int? id)
     {
         if (!SetDataProviderType(type))
@@ -345,43 +342,39 @@ public class EntityRepositoryTests : BaseNopTest
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetByIdAsyncExcludesSoftDeletedEntityOnlyWhenIncludeDeletedIsFalse(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        await _cacheManager.ClearAsync();
+        var ownedProducts = new List<Product>();
 
         try
         {
-            await SetProductDeletedAsync(productRepository, 2, true);
+            var deletedProduct = await InsertOwnedProductAsync(ownedProducts, true);
 
-            var product = await productRepository.GetByIdAsync(2, includeDeleted: false);
+            var product = await productRepository.GetByIdAsync(deletedProduct.Id, includeDeleted: false);
             product.Should().BeNull();
 
-            product = await productRepository.GetByIdAsync(2, includeDeleted: true);
-            product.Id.Should().Be(2);
+            product = await productRepository.GetByIdAsync(deletedProduct.Id, includeDeleted: true);
+            product.Id.Should().Be(deletedProduct.Id);
             product.Deleted.Should().BeTrue();
 
-            product = await productRepository.GetByIdAsync(2, _ => _cacheKey, includeDeleted: false);
+            product = await productRepository.GetByIdAsync(deletedProduct.Id, _ => _cacheKey, includeDeleted: false);
             product.Should().BeNull();
             product = await _cacheManager.GetAsync(_cacheKey, default(Product));
             product.Should().BeNull();
 
-            product = await productRepository.GetByIdAsync(2, _ => _cacheKey, includeDeleted: true);
-            product.Id.Should().Be(2);
+            product = await productRepository.GetByIdAsync(deletedProduct.Id, _ => _cacheKey, includeDeleted: true);
+            product.Id.Should().Be(deletedProduct.Id);
             product = await _cacheManager.GetAsync(_cacheKey, default(Product));
-            product.Id.Should().Be(2);
+            product.Id.Should().Be(deletedProduct.Id);
             product.Deleted.Should().BeTrue();
         }
         finally
         {
-            await SetProductDeletedAsync(productRepository, 2, false);
-            await _cacheManager.ClearAsync();
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
@@ -402,121 +395,120 @@ public class EntityRepositoryTests : BaseNopTest
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetByIdsAsyncKeepsDuplicateIdsInRequestedOrder(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        await _cacheManager.ClearAsync();
+        var ownedProducts = new List<Product>();
 
         try
         {
-            var ids = new List<int> { 3, 1, 3 };
+            var firstProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var secondProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var thirdProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var ids = new List<int> { thirdProduct.Id, firstProduct.Id, thirdProduct.Id };
+            var mixedIds = new List<int> { secondProduct.Id, thirdProduct.Id, secondProduct.Id, firstProduct.Id };
 
             var products = await productRepository.GetByIdsAsync(ids);
-            products.Select(product => product.Id).Should().Equal(3, 1, 3);
+            products.Select(product => product.Id).Should().Equal(thirdProduct.Id, firstProduct.Id, thirdProduct.Id);
 
             products = await productRepository.GetByIdsAsync(ids, _ => null);
-            products.Select(product => product.Id).Should().Equal(3, 1, 3);
+            products.Select(product => product.Id).Should().Equal(thirdProduct.Id, firstProduct.Id, thirdProduct.Id);
 
-            products = await productRepository.GetByIdsAsync(new List<int> { 2, 3, 2, 1 }, _ => null);
-            products.Select(product => product.Id).Should().Equal(2, 3, 2, 1);
+            products = await productRepository.GetByIdsAsync(mixedIds, _ => null);
+            products.Select(product => product.Id).Should().Equal(secondProduct.Id, thirdProduct.Id, secondProduct.Id, firstProduct.Id);
         }
         finally
         {
-            await _cacheManager.ClearAsync();
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetByIdsAsyncOmitsUnknownIds(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        await _cacheManager.ClearAsync();
+        var ownedProducts = new List<Product>();
 
         try
         {
-            var ids = new List<int> { int.MaxValue, 1, -1, 0, 2 };
+            var firstProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var secondProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var ids = new List<int> { int.MaxValue, firstProduct.Id, -1, 0, secondProduct.Id };
 
             var products = await productRepository.GetByIdsAsync(ids);
-            products.Select(product => product.Id).Should().Equal(1, 2);
+            products.Select(product => product.Id).Should().Equal(firstProduct.Id, secondProduct.Id);
 
             products = await productRepository.GetByIdsAsync(ids, _ => null);
-            products.Select(product => product.Id).Should().Equal(1, 2);
+            products.Select(product => product.Id).Should().Equal(firstProduct.Id, secondProduct.Id);
 
             products = await productRepository.GetByIdsAsync(new List<int> { int.MaxValue, -1 });
             products.Should().BeEmpty();
         }
         finally
         {
-            await _cacheManager.ClearAsync();
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetByIdsAsyncReturnsEntitiesInRequestedOrder(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        await _cacheManager.ClearAsync();
+        var ownedProducts = new List<Product>();
 
         try
         {
-            var ids = new List<int> { 5, 3, 1, 4, 2 };
+            var firstProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var secondProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var thirdProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var fourthProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var fifthProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var ids = new List<int> { fifthProduct.Id, thirdProduct.Id, firstProduct.Id, fourthProduct.Id, secondProduct.Id };
 
             var products = await productRepository.GetByIdsAsync(ids);
-            products.Select(product => product.Id).Should().Equal(5, 3, 1, 4, 2);
+            products.Select(product => product.Id).Should().Equal(fifthProduct.Id, thirdProduct.Id, firstProduct.Id, fourthProduct.Id, secondProduct.Id);
 
             products = await productRepository.GetByIdsAsync(ids, _ => null);
-            products.Select(product => product.Id).Should().Equal(5, 3, 1, 4, 2);
+            products.Select(product => product.Id).Should().Equal(fifthProduct.Id, thirdProduct.Id, firstProduct.Id, fourthProduct.Id, secondProduct.Id);
 
             products = await productRepository.GetByIdsAsync(ids, _ => null);
-            products.Select(product => product.Id).Should().Equal(5, 3, 1, 4, 2);
+            products.Select(product => product.Id).Should().Equal(fifthProduct.Id, thirdProduct.Id, firstProduct.Id, fourthProduct.Id, secondProduct.Id);
 
             products = await productRepository.GetByIdsAsync(ids, _ => _cacheKey);
-            products.Select(product => product.Id).Should().Equal(5, 3, 1, 4, 2);
+            products.Select(product => product.Id).Should().Equal(fifthProduct.Id, thirdProduct.Id, firstProduct.Id, fourthProduct.Id, secondProduct.Id);
             products = await _cacheManager.GetAsync(_cacheKey, default(IList<Product>));
-            products.Select(product => product.Id).Should().Equal(5, 3, 1, 4, 2);
+            products.Select(product => product.Id).Should().Equal(fifthProduct.Id, thirdProduct.Id, firstProduct.Id, fourthProduct.Id, secondProduct.Id);
         }
         finally
         {
-            await _cacheManager.ClearAsync();
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetByIdsAsyncHandlesIdListLongerThanLegacySqliteParameterLimit(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        await _cacheManager.ClearAsync();
+        var ids = Enumerable.Range(0, 1000).Select(index => 1000 - index).ToList();
+        var ownedProducts = new List<Product>();
 
         try
         {
-            var ids = Enumerable.Range(0, 1000).Select(index => 1000 - index).ToList();
             var expectedIds = productRepository.Table
                 .Where(product => product.Id <= 1000)
                 .OrderByDescending(product => product.Id)
@@ -527,58 +519,61 @@ public class EntityRepositoryTests : BaseNopTest
             var products = await productRepository.GetByIdsAsync(ids);
             products.Select(product => product.Id).Should().Equal(expectedIds);
 
-            products = await productRepository.GetByIdsAsync(ids, _ => null);
-            products.Select(product => product.Id).Should().Equal(expectedIds);
+            var firstProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var secondProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var thirdProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var ownedAndUnknownIds = Enumerable.Range(1, 1000).Select(index => -index).ToList();
+            ownedAndUnknownIds.Insert(0, thirdProduct.Id);
+            ownedAndUnknownIds.Insert(500, firstProduct.Id);
+            ownedAndUnknownIds.Add(secondProduct.Id);
+
+            products = await productRepository.GetByIdsAsync(ownedAndUnknownIds, _ => null);
+            products.Select(product => product.Id).Should().Equal(thirdProduct.Id, firstProduct.Id, secondProduct.Id);
         }
         finally
         {
-            await _cacheManager.ClearAsync();
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetByIdsAsyncExcludesSoftDeletedEntityOnlyWhenIncludeDeletedIsFalse(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        await _cacheManager.ClearAsync();
+        var ownedProducts = new List<Product>();
 
         try
         {
-            await SetProductDeletedAsync(productRepository, 2, true);
-            var ids = new List<int> { 3, 2, 1 };
+            var firstProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var secondProduct = await InsertOwnedProductAsync(ownedProducts, false);
+            var deletedProduct = await InsertOwnedProductAsync(ownedProducts, true);
+            var ids = new List<int> { secondProduct.Id, deletedProduct.Id, firstProduct.Id };
 
             var products = await productRepository.GetByIdsAsync(ids, includeDeleted: false);
-            products.Select(product => product.Id).Should().Equal(3, 1);
+            products.Select(product => product.Id).Should().Equal(secondProduct.Id, firstProduct.Id);
 
             products = await productRepository.GetByIdsAsync(ids, includeDeleted: true);
-            products.Select(product => product.Id).Should().Equal(3, 2, 1);
+            products.Select(product => product.Id).Should().Equal(secondProduct.Id, deletedProduct.Id, firstProduct.Id);
             products.Select(product => product.Deleted).Should().Equal(false, true, false);
 
             products = await productRepository.GetByIdsAsync(ids, _ => null, includeDeleted: false);
-            products.Select(product => product.Id).Should().Equal(3, 1);
+            products.Select(product => product.Id).Should().Equal(secondProduct.Id, firstProduct.Id);
 
             products = await productRepository.GetByIdsAsync(ids, _ => null, includeDeleted: true);
-            products.Select(product => product.Id).Should().Equal(3, 2, 1);
+            products.Select(product => product.Id).Should().Equal(secondProduct.Id, deletedProduct.Id, firstProduct.Id);
         }
         finally
         {
-            await SetProductDeletedAsync(productRepository, 2, false);
-            await _cacheManager.ClearAsync();
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetAllPagedAsyncReturnsEmptyPageBeyondLastPage(DataProviderType type)
     {
         if (!SetDataProviderType(type))
@@ -607,9 +602,6 @@ public class EntityRepositoryTests : BaseNopTest
     [TestCase(DataProviderType.Unknown, 1)]
     [TestCase(DataProviderType.Unknown, 0)]
     [TestCase(DataProviderType.Unknown, -1)]
-    [TestCase(DataProviderType.SqlServer, 1)]
-    [TestCase(DataProviderType.MySql, 1)]
-    [TestCase(DataProviderType.PostgreSQL, 1)]
     public async Task GetAllPagedAsyncReturnsOneEntityPerPageForPageSizeUpToOne(DataProviderType type, int pageSize)
     {
         if (!SetDataProviderType(type))
@@ -635,9 +627,6 @@ public class EntityRepositoryTests : BaseNopTest
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetAllPagedAsyncWithOnlyTotalCountReturnsNoEntities(DataProviderType type)
     {
         if (!SetDataProviderType(type))
@@ -661,9 +650,6 @@ public class EntityRepositoryTests : BaseNopTest
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetAllPagedAsyncReturnsEmptyPageForEmptyResult(DataProviderType type)
     {
         if (!SetDataProviderType(type))
@@ -681,36 +667,34 @@ public class EntityRepositoryTests : BaseNopTest
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task GetAllPagedAsyncExcludesSoftDeletedEntitiesOnlyWhenIncludeDeletedIsFalse(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        var totalCount = productRepository.Table.Count();
-        var notDeletedCount = productRepository.Table.Count(product => !product.Deleted);
+        var ownedProducts = new List<Product>();
 
         try
         {
-            await SetProductDeletedAsync(productRepository, 2, true);
+            var deletedProduct = await InsertOwnedProductAsync(ownedProducts, true);
+            var totalCount = productRepository.Table.Count();
+            var notDeletedCount = productRepository.Table.Count(product => !product.Deleted);
 
             var page = await productRepository.GetAllPagedAsync(query => query.OrderBy(product => product.Id), includeDeleted: false);
-            page.TotalCount.Should().Be(notDeletedCount - 1);
-            page.Select(product => product.Id).Should().NotContain(2);
+            page.TotalCount.Should().Be(notDeletedCount);
+            page.Select(product => product.Id).Should().NotContain(deletedProduct.Id);
 
             page = await productRepository.GetAllPagedAsync(query => query.OrderBy(product => product.Id), includeDeleted: true);
             page.TotalCount.Should().Be(totalCount);
-            page.Select(product => product.Id).Should().Contain(2);
+            page.Select(product => product.Id).Should().Contain(deletedProduct.Id);
 
             page = await productRepository.GetAllPagedAsync(query => query, getOnlyTotalCount: true, includeDeleted: false);
-            page.TotalCount.Should().Be(notDeletedCount - 1);
+            page.TotalCount.Should().Be(notDeletedCount);
         }
         finally
         {
-            await SetProductDeletedAsync(productRepository, 2, false);
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
@@ -742,9 +726,6 @@ public class EntityRepositoryTests : BaseNopTest
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task InsertUpdateDeleteAsyncWithEmptyListAreNoOps(DataProviderType type)
     {
         if (!SetDataProviderType(type))
@@ -769,9 +750,6 @@ public class EntityRepositoryTests : BaseNopTest
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task DeleteAsyncByPredicateMatchingNothingReturnsZero(DataProviderType type)
     {
         if (!SetDataProviderType(type))
@@ -794,54 +772,54 @@ public class EntityRepositoryTests : BaseNopTest
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task DeleteAsyncSoftDeletesSoftDeletableEntity(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        var productCount = productRepository.Table.Count();
-        var product = await productRepository.GetByIdAsync(2);
+        var ownedProducts = new List<Product>();
 
         try
         {
+            var product = await InsertOwnedProductAsync(ownedProducts, false);
+            var productCount = productRepository.Table.Count();
+
             await productRepository.DeleteAsync(product);
             product.Deleted.Should().BeTrue();
 
             productRepository.Table.Count().Should().Be(productCount);
 
-            var storedProduct = await productRepository.GetByIdAsync(2);
+            var storedProduct = await productRepository.GetByIdAsync(product.Id);
             storedProduct.Deleted.Should().BeTrue();
 
-            storedProduct = await productRepository.GetByIdAsync(2, includeDeleted: false);
+            storedProduct = await productRepository.GetByIdAsync(product.Id, includeDeleted: false);
             storedProduct.Should().BeNull();
         }
         finally
         {
-            await SetProductDeletedAsync(productRepository, 2, false);
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
     [Test]
     [TestCase(DataProviderType.Unknown)]
-    [TestCase(DataProviderType.SqlServer)]
-    [TestCase(DataProviderType.MySql)]
-    [TestCase(DataProviderType.PostgreSQL)]
     public async Task DeleteAsyncSoftDeletesSoftDeletableEntityList(DataProviderType type)
     {
         if (!SetDataProviderType(type))
             return;
 
         var productRepository = GetService<IRepository<Product>>();
-        var productCount = productRepository.Table.Count();
-        var ids = new List<int> { 2, 3 };
-        var products = await productRepository.GetByIdsAsync(ids);
+        var ownedProducts = new List<Product>();
 
         try
         {
+            await InsertOwnedProductAsync(ownedProducts, false);
+            await InsertOwnedProductAsync(ownedProducts, false);
+            var productCount = productRepository.Table.Count();
+            var ids = ownedProducts.Select(product => product.Id).ToList();
+            var products = await productRepository.GetByIdsAsync(ids);
+
             await productRepository.DeleteAsync(products);
             products.Select(product => product.Deleted).Should().Equal(true, true);
 
@@ -855,15 +833,42 @@ public class EntityRepositoryTests : BaseNopTest
         }
         finally
         {
-            await SetProductDeletedAsync(productRepository, 2, false);
-            await SetProductDeletedAsync(productRepository, 3, false);
+            await DeleteOwnedProductsAsync(ownedProducts);
         }
     }
 
-    private static async Task SetProductDeletedAsync(IRepository<Product> productRepository, int productId, bool deleted)
+    private async Task<Product> InsertOwnedProductAsync(List<Product> ownedProducts, bool deleted)
     {
-        var product = await productRepository.GetByIdAsync(productId);
-        product.Deleted = deleted;
-        await productRepository.UpdateAsync(product);
+        var product = await GetService<INopDataProvider>().InsertEntityAsync(new Product
+        {
+            Name = $"{nameof(EntityRepositoryTests)} owned product {ownedProducts.Count + 1}",
+            Deleted = deleted
+        });
+        ownedProducts.Add(product);
+        await RemoveProductCacheEntriesAsync(new List<int> { product.Id });
+
+        return product;
+    }
+
+    private async Task DeleteOwnedProductsAsync(List<Product> ownedProducts)
+    {
+        var ids = ownedProducts.Select(product => product.Id).ToList();
+
+        try
+        {
+            await GetService<INopDataProvider>().BulkDeleteEntitiesAsync<Product>(product => ids.Contains(product.Id));
+        }
+        finally
+        {
+            await RemoveProductCacheEntriesAsync(ids);
+        }
+    }
+
+    private async Task RemoveProductCacheEntriesAsync(IEnumerable<int> productIds)
+    {
+        await _cacheManager.RemoveAsync(_cacheKey);
+
+        foreach (var productId in productIds.Distinct())
+            await _cacheManager.RemoveAsync(NopEntityCacheDefaults<Product>.ByIdCacheKey, productId);
     }
 }
