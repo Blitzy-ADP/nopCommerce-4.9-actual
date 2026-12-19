@@ -1,11 +1,11 @@
-﻿using FluentAssertions;
+﻿using System.Globalization;
+using FluentAssertions;
 using Microsoft.Extensions.Caching.Memory;
 using Nop.Core.Caching;
 using Nop.Core.Configuration;
 using Nop.Core.Domain.Catalog;
 using Nop.Core.Infrastructure;
 using NUnit.Framework;
-using System.Globalization;
 
 namespace Nop.Tests.Nop.Core.Tests.Caching;
 
