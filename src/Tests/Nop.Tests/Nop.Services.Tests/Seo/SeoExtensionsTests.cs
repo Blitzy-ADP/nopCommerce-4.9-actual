@@ -145,6 +145,24 @@ public class SeoExtensionsTests : ServiceTest
         seName.Should().Be(expectedSeName);
     }
 
+    [TestCase("\u0130stanbul", false, false, "stanbul")]
+    [TestCase("\u0130stanbul", true, false, "istanbul")]
+    [TestCase("\u0130stanbul", false, true, "\u0130stanbul")]
+    [TestCase("\u0130stanbul", true, true, "istanbul")]
+    [TestCase("kap\u0131", false, false, "kap")]
+    [TestCase("kap\u0131", true, false, "kapi")]
+    [TestCase("kap\u0131", false, true, "kap\u0131")]
+    [TestCase("kap\u0131", true, true, "kapi")]
+    [TestCase("ISTANBUL", false, false, "istanbul")]
+    [TestCase("ISTANBUL", true, false, "istanbul")]
+    [TestCase("ISTANBUL", false, true, "istanbul")]
+    [TestCase("ISTANBUL", true, true, "istanbul")]
+    [SetCulture("tr-TR")]
+    public async Task ShouldApplyCharacterRulesToNonWesternNameUnderTurkishCulture(string name, bool convertNonWesternChars, bool allowUnicodeCharsInUrls, string expectedSeName)
+    {
+        await ShouldApplyCharacterRulesToNonWesternName(name, convertNonWesternChars, allowUnicodeCharsInUrls, expectedSeName);
+    }
+
     [Test]
     public async Task ValidateSeNameShouldTruncateLongNameToMaximumLength()
     {

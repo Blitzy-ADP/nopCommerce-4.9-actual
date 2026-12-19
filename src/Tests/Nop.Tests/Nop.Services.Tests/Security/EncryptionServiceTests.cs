@@ -259,4 +259,16 @@ public class EncryptionServiceTests : ServiceTest
 
         createSaltKey.Should().ThrowExactly<OverflowException>();
     }
+
+    [TestCase(16)]
+    [TestCase(32)]
+    [TestCase(64)]
+    public void CreateSaltKeyOfAtLeastSixteenBytesReturnsDistinctNonZeroSalts(int size)
+    {
+        var first = Convert.FromBase64String(_encryptionService.CreateSaltKey(size));
+        var second = Convert.FromBase64String(_encryptionService.CreateSaltKey(size));
+
+        first.Should().NotEqual(second);
+        first.Should().Contain(b => b != 0);
+    }
 }
