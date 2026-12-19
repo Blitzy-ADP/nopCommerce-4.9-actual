@@ -488,6 +488,19 @@ public class ProductServiceTests : ServiceTest
         count.Should().Be(expectedCount);
     }
 
+    [Test]
+    public async Task GetNumberOfProductsInCategoryShouldTreatZeroOnlyIdsAsNoCategoryFilter()
+    {
+        var categoryIds = new List<int> { 0 };
+
+        var count = await _productService.GetNumberOfProductsInCategoryAsync(categoryIds);
+        var unfilteredCount = await _productService.GetNumberOfProductsInCategoryAsync(null);
+
+        unfilteredCount.Should().BePositive();
+        count.Should().Be(unfilteredCount);
+        categoryIds.Should().BeEmpty();
+    }
+
     [TestCase("")]
     [TestCase("2147483647,-1")]
     [TestCase("PRIDE_PRJ,PRIDE_PRJ", "PRIDE_PRJ", "PRIDE_PRJ")]
@@ -528,6 +541,25 @@ public class ProductServiceTests : ServiceTest
         var act = () => _productService.GetProductsBySkuAsync(null);
 
         await act.Should().ThrowAsync<ArgumentNullException>();
+    }
+
+    [TestCase(" PRIDE_PRJ ")]
+    [TestCase("\tPRIDE_PRJ\r\n")]
+    public async Task GetProductBySkuShouldTrimPaddedInput(string sku)
+    {
+        var product = await _productService.GetProductBySkuAsync(sku);
+
+        product.Should().NotBeNull();
+        product.Sku.Should().Be("PRIDE_PRJ");
+    }
+
+    [TestCase("")]
+    [TestCase(null)]
+    public async Task GetProductBySkuShouldReturnNullForNullOrEmptySku(string sku)
+    {
+        var product = await _productService.GetProductBySkuAsync(sku);
+
+        product.Should().BeNull();
     }
 
     [TestCase("", false)]
@@ -619,12 +651,14 @@ public class ProductServiceTests : ServiceTest
     public async Task GetProductsImagesIdsShouldGroupPicturesOncePerRequestedProduct()
     {
         var ids = await GetProductIdsAsync("AP_MBP_13,AP_MBP_13,PRIDE_PRJ,2147483647");
+        var macBookPictureIds = (await _productService.GetProductPicturesByProductIdAsync(ids[0])).Select(pp => pp.PictureId);
+        var pridePictureIds = (await _productService.GetProductPicturesByProductIdAsync(ids[2])).Select(pp => pp.PictureId);
 
         var imagesIds = await _productService.GetProductsImagesIdsAsync(ids);
 
         imagesIds.Keys.Should().BeEquivalentTo(new[] { ids[0], ids[2] });
-        imagesIds[ids[0]].Should().HaveCount(2).And.OnlyHaveUniqueItems();
-        imagesIds[ids[2]].Should().ContainSingle();
+        imagesIds[ids[0]].Should().HaveCount(2).And.OnlyHaveUniqueItems().And.BeEquivalentTo(macBookPictureIds);
+        imagesIds[ids[2]].Should().ContainSingle().And.BeEquivalentTo(pridePictureIds);
     }
 
     [TestCase(null)]
@@ -643,6 +677,7 @@ public class ProductServiceTests : ServiceTest
     [TestCase("-1,-4", -1, -4)]
     [TestCase("4,4,1,4", 4, 4, 1, 4)]
     [TestCase("2147483647,2147483648,-2147483649", 2147483647)]
+    [SetCulture("en-US")]
     public void ParseRequiredProductIdsShouldHandleEdgeInput(string requiredProductIds, params int[] expectedIds)
     {
         _productService.ParseRequiredProductIds(new Product { RequiredProductIds = requiredProductIds }).Should().Equal(expectedIds);
@@ -664,6 +699,7 @@ public class ProductServiceTests : ServiceTest
     [TestCase("-1,-4", -1, -4)]
     [TestCase("4,4,1,4", 4, 4, 1, 4)]
     [TestCase("2147483647,2147483648,-2147483649", 2147483647)]
+    [SetCulture("en-US")]
     public void ParseAllowedQuantitiesShouldHandleEdgeInput(string allowedQuantities, params int[] expectedQuantities)
     {
         _productService.ParseAllowedQuantities(new Product { AllowedQuantities = allowedQuantities }).Should().Equal(expectedQuantities);
@@ -683,7 +719,7 @@ public class ProductServiceTests : ServiceTest
         var ids = new List<int>();
 
         foreach (var value in values.Split(',', StringSplitOptions.RemoveEmptyEntries))
-            ids.Add(int.TryParse(value, out var id) ? id : await getIdByName(value));
+            ids.Add(int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : await getIdByName(value));
 
         return ids;
     }

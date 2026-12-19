@@ -12,7 +12,7 @@ using NUnit.Framework;
 namespace Nop.Tests.Nop.Services.Tests.Vendors;
 
 [TestFixture]
-public class VendorServiceTests : ServiceTest
+public class VendorServiceTests : BaseNopTest
 {
     private const string NAME_TOKEN = "VendorEdge";
     private const string EMAIL_DOMAIN = "@vendor-edge.test";
@@ -211,6 +211,9 @@ public class VendorServiceTests : ServiceTest
             foreach (var vendor in vendors)
                 productIds.Add((await CreateProductAsync(vendor.Id)).Id);
 
+            var unrequestedVendor = await CreateVendorAsync("Unrequested");
+            await CreateProductAsync(unrequestedVendor.Id);
+
             var result = await _vendorService.GetVendorsByProductIdsAsync([.. productIds]);
 
             result.Select(v => v.Id).Should().Equal(vendors[0].Id);
@@ -296,6 +299,9 @@ public class VendorServiceTests : ServiceTest
 
             foreach (var vendor in vendors)
                 customerIds.Add((await CreateCustomerAsync(vendor.Id)).Id);
+
+            var unrequestedVendor = await CreateVendorAsync("Unrequested");
+            await CreateCustomerAsync(unrequestedVendor.Id);
 
             var result = await _vendorService.GetVendorsByCustomerIdsAsync([.. customerIds]);
 
@@ -569,6 +575,31 @@ public class VendorServiceTests : ServiceTest
             var vendor = await _vendorService.GetVendorByProductIdAsync(product.Id);
 
             vendor.Should().BeNull();
+        }
+        finally
+        {
+            await RemoveCreatedEntitiesAsync();
+        }
+    }
+
+    [Test]
+    public async Task GetVendorByProductIdShouldReturnVendorLinkedToEachProduct()
+    {
+        try
+        {
+            var first = await CreateVendorAsync("First");
+            var second = await CreateVendorAsync("Second");
+            var firstProduct = await CreateProductAsync(first.Id);
+            var secondProduct = await CreateProductAsync(second.Id);
+
+            var firstVendor = await _vendorService.GetVendorByProductIdAsync(firstProduct.Id);
+            var secondVendor = await _vendorService.GetVendorByProductIdAsync(secondProduct.Id);
+
+            firstVendor.Should().NotBeNull();
+            secondVendor.Should().NotBeNull();
+            firstVendor.Id.Should().Be(first.Id);
+            secondVendor.Id.Should().Be(second.Id);
+            firstVendor.Id.Should().NotBe(secondVendor.Id);
         }
         finally
         {
