@@ -195,7 +195,8 @@ public static class AsyncIEnumerableExtensions
     public static IOrderedAsyncEnumerable<TSource> OrderByDescendingAwait<TSource, TKey>(
         this IEnumerable<TSource> source, Func<TSource, ValueTask<TKey>> keySelector)
     {
-        return source.ToAsyncEnumerable().OrderByDescendingAwait(keySelector);
+        // .NET 10: System.Linq.Async ordering methods fail to bind at runtime; use the framework overload.
+        return source.ToAsyncEnumerable().OrderByDescending((item, _) => keySelector(item));
     }
 
     /// <summary>

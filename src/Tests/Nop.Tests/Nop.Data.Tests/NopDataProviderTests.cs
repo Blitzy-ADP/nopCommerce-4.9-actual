@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using FluentAssertions;
+using LinqToDB.Data;
 using Nop.Core;
 using Nop.Core.Domain.Catalog;
 using Nop.Core.Domain.Gdpr;
@@ -491,5 +492,347 @@ public class NopDataProviderTests : BaseNopTest
         dataProvider.GetTable<GdprConsent>().Count().Should().Be(1);
         await dataProvider.TruncateAsync<GdprConsent>();
         dataProvider.GetTable<GdprConsent>().Count().Should().Be(0);
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanGetTableIdentWithoutSequenceRow(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+
+            (await CountTestRecordSequenceRowsAsync(dataProvider)).Should().Equal(0);
+
+            var nextId = await dataProvider.GetTableIdentAsync<NopDataProviderTestRecord>();
+
+            nextId.Should().Be(1);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanGetTableIdentAfterSequenceRowDeleted(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            await CreateTestRecordSequenceRowAsync(dataProvider);
+            (await DeleteTestRecordSequenceRowAsync(dataProvider)).Should().Be(1);
+
+            var nextId = await dataProvider.GetTableIdentAsync<NopDataProviderTestRecord>();
+
+            nextId.Should().Be(1);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown, 0)]
+    [TestCase(DataProviderType.Unknown, 10)]
+    [TestCase(DataProviderType.Unknown, int.MaxValue - 1)]
+    public async Task CanInsertAfterSetTableIdent(DataProviderType type, int ident)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            await CreateTestRecordSequenceRowAsync(dataProvider);
+            await dataProvider.SetTableIdentAsync<NopDataProviderTestRecord>(ident);
+
+            var record = await InsertTestRecordAsync(dataProvider);
+
+            record.Id.Should().Be(ident + 1);
+            (await dataProvider.GetTableIdentAsync<NopDataProviderTestRecord>()).Should().Be(ident + 1);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanSetTableIdentWithoutSequenceRow(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            await CreateTestRecordSequenceRowAsync(dataProvider);
+            (await DeleteTestRecordSequenceRowAsync(dataProvider)).Should().Be(1);
+
+            await dataProvider.Invoking(p => p.SetTableIdentAsync<NopDataProviderTestRecord>(50)).Should().NotThrowAsync();
+
+            (await CountTestRecordSequenceRowsAsync(dataProvider)).Should().Equal(0);
+            (await dataProvider.GetTableIdentAsync<NopDataProviderTestRecord>()).Should().Be(1);
+            (await InsertTestRecordAsync(dataProvider)).Id.Should().Be(1);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanSetTableIdentBelowMaxId(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            var ids = new List<int>();
+            for (var i = 0; i < 3; i++)
+                ids.Add((await InsertTestRecordAsync(dataProvider)).Id);
+
+            ids.Should().Equal(1, 2, 3);
+
+            await dataProvider.SetTableIdentAsync<NopDataProviderTestRecord>(1);
+            (await dataProvider.GetTableIdentAsync<NopDataProviderTestRecord>()).Should().Be(1);
+
+            var record = await InsertTestRecordAsync(dataProvider);
+
+            record.Id.Should().Be(4);
+            (await dataProvider.GetTableIdentAsync<NopDataProviderTestRecord>()).Should().Be(4);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown, false, 2, 3)]
+    [TestCase(DataProviderType.Unknown, true, 0, 1)]
+    public async Task CanTruncateWithIdentityOption(DataProviderType type, bool resetIdentity, int expectedIdent, int expectedNextId)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            await InsertTestRecordAsync(dataProvider);
+            await InsertTestRecordAsync(dataProvider);
+
+            await dataProvider.TruncateAsync<NopDataProviderTestRecord>(resetIdentity);
+
+            dataProvider.GetTable<NopDataProviderTestRecord>().Count().Should().Be(0);
+            (await dataProvider.GetTableIdentAsync<NopDataProviderTestRecord>()).Should().Be(expectedIdent);
+            (await InsertTestRecordAsync(dataProvider)).Id.Should().Be(expectedNextId);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown, "O'Brien")]
+    [TestCase(DataProviderType.Unknown, "say \"hi\"")]
+    [TestCase(DataProviderType.Unknown, "C:\\temp\\")]
+    [TestCase(DataProviderType.Unknown, "Zürich ✓ 日本")]
+    [TestCase(DataProviderType.Unknown, "")]
+    public async Task CanRoundTripStringParameter(DataProviderType type, string message)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        var insertSql = $"insert into {TEST_RECORD_TABLE}(Message) values(@message)";
+        var selectSql = $"select Message from {TEST_RECORD_TABLE} where Message = @message";
+        var controlMessage = "control row";
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+
+            (await dataProvider.ExecuteNonQueryAsync(insertSql, new DataParameter("message", controlMessage))).Should().Be(1);
+
+            var rez = await dataProvider.ExecuteNonQueryAsync(insertSql, new DataParameter("message", message));
+            rez.Should().Be(1);
+
+            var messages = await dataProvider.QueryAsync<string>(selectSql, new DataParameter("message", message));
+
+            messages.Should().Equal(message);
+            (await dataProvider.QueryAsync<string>(selectSql, new DataParameter("message", "no such message"))).Should().BeEmpty();
+            dataProvider.GetTable<NopDataProviderTestRecord>().OrderBy(r => r.Id).Select(r => r.Message).ToList().Should().Equal(controlMessage, message);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanBulkInsertEmptyEntityList(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            var record = await InsertTestRecordAsync(dataProvider);
+
+            dataProvider.BulkInsertEntities(new List<NopDataProviderTestRecord>());
+            await dataProvider.BulkInsertEntitiesAsync(new List<NopDataProviderTestRecord>());
+
+            dataProvider.GetTable<NopDataProviderTestRecord>().ToList().Should().ContainSingle().Which.Should().BeEquivalentTo(record);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanUpdateEmptyEntityList(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            var record = await InsertTestRecordAsync(dataProvider);
+
+            dataProvider.UpdateEntities(new List<NopDataProviderTestRecord>());
+            await dataProvider.UpdateEntitiesAsync(new List<NopDataProviderTestRecord>());
+
+            dataProvider.GetTable<NopDataProviderTestRecord>().ToList().Should().ContainSingle().Which.Should().BeEquivalentTo(record);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanBulkDeleteEmptyEntityList(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            var record = await InsertTestRecordAsync(dataProvider);
+
+            dataProvider.BulkDeleteEntities(new List<NopDataProviderTestRecord>());
+            await dataProvider.BulkDeleteEntitiesAsync(new List<NopDataProviderTestRecord>());
+
+            dataProvider.GetTable<NopDataProviderTestRecord>().ToList().Should().ContainSingle().Which.Should().BeEquivalentTo(record);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    [Test]
+    [TestCase(DataProviderType.Unknown)]
+    public async Task CanBulkDeleteEntitiesMatchingNothing(DataProviderType type)
+    {
+        if (!SetDataProviderType(type))
+            return;
+
+        var dataProvider = GetService<INopDataProvider>();
+
+        try
+        {
+            await CreateTestRecordTableAsync(dataProvider);
+            var record = await InsertTestRecordAsync(dataProvider);
+
+            (await dataProvider.BulkDeleteEntitiesAsync<NopDataProviderTestRecord>(r => r.Id != record.Id)).Should().Be(0);
+            dataProvider.BulkDeleteEntities<NopDataProviderTestRecord>(r => r.Id != record.Id).Should().Be(0);
+
+            dataProvider.GetTable<NopDataProviderTestRecord>().ToList().Should().ContainSingle().Which.Should().BeEquivalentTo(record);
+        }
+        finally
+        {
+            await DropTestRecordTableAsync(dataProvider);
+        }
+    }
+
+    private const string TEST_RECORD_TABLE = nameof(NopDataProviderTestRecord);
+
+    private static async Task CreateTestRecordTableAsync(INopDataProvider dataProvider)
+    {
+        await DropTestRecordTableAsync(dataProvider);
+        await dataProvider.ExecuteNonQueryAsync($"create table {TEST_RECORD_TABLE} (Id integer not null primary key autoincrement, Message text null)");
+    }
+
+    private static Task DropTestRecordTableAsync(INopDataProvider dataProvider)
+    {
+        return dataProvider.ExecuteNonQueryAsync($"drop table if exists {TEST_RECORD_TABLE}");
+    }
+
+    private static Task<NopDataProviderTestRecord> InsertTestRecordAsync(INopDataProvider dataProvider)
+    {
+        return dataProvider.InsertEntityAsync(new NopDataProviderTestRecord { Message = "Test message 1" });
+    }
+
+    private static async Task CreateTestRecordSequenceRowAsync(INopDataProvider dataProvider)
+    {
+        await InsertTestRecordAsync(dataProvider);
+        await dataProvider.TruncateAsync<NopDataProviderTestRecord>(true);
+    }
+
+    private static Task<IList<int>> CountTestRecordSequenceRowsAsync(INopDataProvider dataProvider)
+    {
+        return dataProvider.QueryAsync<int>($"select count(*) from sqlite_sequence where name = '{TEST_RECORD_TABLE}'");
+    }
+
+    private static Task<int> DeleteTestRecordSequenceRowAsync(INopDataProvider dataProvider)
+    {
+        return dataProvider.ExecuteNonQueryAsync($"delete from sqlite_sequence where name = '{TEST_RECORD_TABLE}'");
+    }
+
+    private class NopDataProviderTestRecord : BaseEntity
+    {
+        public string Message { get; set; }
     }
 }

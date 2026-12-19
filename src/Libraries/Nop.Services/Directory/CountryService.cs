@@ -89,7 +89,8 @@ public partial class CountryService : ICountryService
                 countries = await countries
                     .ToAsyncEnumerable()
                     .OrderBy(c => c.DisplayOrder)
-                    .ThenByAwait(async c => await _localizationService.GetLocalizedAsync(c, x => x.Name, languageId))
+                    // .NET 10: System.Linq.Async ordering methods fail to bind at runtime; use the framework overload.
+                    .ThenBy(async (c, _) => await _localizationService.GetLocalizedAsync(c, x => x.Name, languageId))
                     .ToListAsync();
             }
 

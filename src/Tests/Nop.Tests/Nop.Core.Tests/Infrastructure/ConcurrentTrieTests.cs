@@ -389,4 +389,359 @@ public class ConcurrentTrieTests
     }
 
     #endregion
+
+    [Test]
+    [TestCase(null)]
+    [TestCase("")]
+    public void AddRejectsNullOrEmptyKey(string key)
+    {
+        _sut.Invoking(sut => sut.Add(key, 1)).Should().ThrowExactly<ArgumentException>().WithParameterName("key");
+        _sut.Keys.Should().BeEmpty();
+    }
+
+    [Test]
+    [TestCase(null)]
+    [TestCase("")]
+    public void RemoveRejectsNullOrEmptyKey(string key)
+    {
+        _sut.Add("a", 1);
+
+        _sut.Invoking(sut => sut.Remove(key)).Should().ThrowExactly<ArgumentException>().WithParameterName("key");
+        _sut.Keys.Should().Equal("a");
+    }
+
+    [Test]
+    public void NullKeyOrPrefixThrowsArgumentNullException()
+    {
+        _sut.Invoking(sut => sut.TryGetValue(null, out _)).Should().ThrowExactly<ArgumentNullException>();
+        _sut.Invoking(sut => sut.Search(null)).Should().ThrowExactly<ArgumentNullException>();
+        _sut.Invoking(sut => sut.Prune(null, out _)).Should().ThrowExactly<ArgumentNullException>();
+    }
+
+    [Test]
+    public void EmptyKeyIsNeverFound()
+    {
+        _sut.Add("a", 1);
+
+        _sut.TryGetValue(string.Empty, out var value).Should().BeFalse();
+        value.Should().Be(0);
+    }
+
+    [Test]
+    public void SearchWithEmptyPrefixReturnsAllPairs()
+    {
+        _sut.Add("a", 1);
+        _sut.Add("ab", 2);
+        _sut.Add("b", 3);
+
+        _sut.Search(string.Empty).Should().BeEquivalentTo(new KeyValuePair<string, int>[]
+        {
+            new("a", 1),
+            new("ab", 2),
+            new("b", 3)
+        });
+    }
+
+    [Test]
+    public void CanRemoveKeysThatArePrefixesOfEachOther()
+    {
+        _sut.Add("a", 1);
+        _sut.Add("ab", 2);
+        _sut.Add("abc", 3);
+        _sut.Add("abcd", 4);
+
+        _sut.Search("a").Select(kv => kv.Key).Should().Equal("a", "ab", "abc", "abcd");
+
+        _sut.Remove("ab");
+        _sut.Remove("abc");
+        _sut.TryGetValue("ab", out _).Should().BeFalse();
+        _sut.TryGetValue("abc", out _).Should().BeFalse();
+        _sut.TryGetValue("abcd", out var value).Should().BeTrue();
+        value.Should().Be(4);
+
+        _sut.Remove("abcd");
+        _sut.TryGetValue("a", out value).Should().BeTrue();
+        value.Should().Be(1);
+        _sut.Keys.Should().Equal("a");
+    }
+
+    [Test]
+    public void RemovingLeafMergesLoneSiblingIntoBranchNode()
+    {
+        _sut.Add("a", 1);
+        _sut.Add("abx", 2);
+        _sut.Add("aby", 3);
+
+        _sut.Remove("abx");
+
+        _sut.Keys.Should().BeEquivalentTo(["a", "aby"]);
+        _sut.TryGetValue("ab", out _).Should().BeFalse();
+        _sut.TryGetValue("aby", out var value).Should().BeTrue();
+        value.Should().Be(3);
+        _sut.Search("ab").Should().BeEquivalentTo(new KeyValuePair<string, int>[] { new("aby", 3) });
+    }
+
+    [Test]
+    public void CanStoreKeysThatDivergeInsideSurrogatePair()
+    {
+        _sut.Add("\uD83D\uDE00", 1);
+        _sut.Add("\uD83D\uDE01", 2);
+        _sut.Add("a\uD83D\uDE00", 3);
+
+        _sut.TryGetValue("\uD83D\uDE00", out var value).Should().BeTrue();
+        value.Should().Be(1);
+        _sut.TryGetValue("\uD83D\uDE01", out value).Should().BeTrue();
+        value.Should().Be(2);
+        _sut.TryGetValue("\uD83D", out _).Should().BeFalse();
+        _sut.Search("\uD83D").Select(kv => kv.Key).Should().BeEquivalentTo(["\uD83D\uDE00", "\uD83D\uDE01"]);
+        _sut.Keys.Should().BeEquivalentTo(["\uD83D\uDE00", "\uD83D\uDE01", "a\uD83D\uDE00"]);
+
+        _sut.Prune("\uD83D\uDE00", out var subtree).Should().BeTrue();
+        subtree.Keys.Should().Equal("\uD83D\uDE00");
+        _sut.Keys.Should().BeEquivalentTo(["\uD83D\uDE01", "a\uD83D\uDE00"]);
+    }
+
+    [Test]
+    [TestCase("\u00E9", "e\u0301")]
+    [TestCase("\u00DF", "ss")]
+    [TestCase("\u0130", "I")]
+    [TestCase("\u212B", "\u00C5")]
+    [TestCase("a", "A")]
+    public void KeysAreComparedOrdinally(string key, string lookalike)
+    {
+        _sut.Add(key, 1);
+
+        _sut.TryGetValue(lookalike, out _).Should().BeFalse();
+        _sut.Add(lookalike, 2);
+        _sut.TryGetValue(key, out var value).Should().BeTrue();
+        value.Should().Be(1);
+        _sut.TryGetValue(lookalike, out value).Should().BeTrue();
+        value.Should().Be(2);
+        _sut.Keys.Should().BeEquivalentTo([key, lookalike]);
+    }
+
+    [Test]
+    [TestCase("ab")]
+    [TestCase("a")]
+    [TestCase("abd")]
+    [TestCase("abcd")]
+    [TestCase("x")]
+    [TestCase("B")]
+    public void RemoveOfMissingKeyLeavesTrieUnchanged(string missingKey)
+    {
+        AddBranchingItems();
+
+        _sut.Remove(missingKey);
+
+        _sut.Search(string.Empty).Should().BeEquivalentTo(_branchingItems);
+    }
+
+    [Test]
+    public void RemoveOnEmptyTrieDoesNotThrow()
+    {
+        _sut.Invoking(sut => sut.Remove("a")).Should().NotThrow();
+        _sut.Keys.Should().BeEmpty();
+    }
+
+    [Test]
+    [TestCase("abd")]
+    [TestCase("abcd")]
+    [TestCase("ac")]
+    [TestCase("x")]
+    [TestCase("B")]
+    public void PruneOfAbsentPrefixReturnsFalseAndKeepsItems(string prefix)
+    {
+        AddBranchingItems();
+
+        _sut.Prune(prefix, out var subtree).Should().BeFalse();
+
+        subtree.Should().BeNull();
+        _sut.Search(string.Empty).Should().BeEquivalentTo(_branchingItems);
+    }
+
+    [Test]
+    public void PruneOnEmptyTrieReturnsFalse()
+    {
+        _sut.Prune("a", out var subtree).Should().BeFalse();
+        subtree.Should().BeNull();
+    }
+
+    [Test]
+    public void PrunedSubtreeKeepsValuesAndIsIndependentOfSource()
+    {
+        _sut.Add("a", 1);
+        _sut.Add("ab", 2);
+        _sut.Add("abc", 3);
+        _sut.Add("b", 4);
+
+        _sut.Prune("ab", out var subtree).Should().BeTrue();
+        _sut.Add("ab", 20);
+        subtree.Add("abz", 30);
+
+        subtree.Search(string.Empty).Should().BeEquivalentTo(new KeyValuePair<string, int>[]
+        {
+            new("ab", 2),
+            new("abc", 3),
+            new("abz", 30)
+        });
+        _sut.Search(string.Empty).Should().BeEquivalentTo(new KeyValuePair<string, int>[]
+        {
+            new("a", 1),
+            new("ab", 20),
+            new("b", 4)
+        });
+    }
+
+    [Test]
+    public void PruneOfPrefixEndingInsideDeepLabelKeepsSiblingQueryable()
+    {
+        _sut.Add("abc", 1);
+        _sut.Add("abxyz", 2);
+
+        _sut.Prune("abxy", out var subtree).Should().BeTrue();
+
+        subtree.Search(string.Empty).Should().BeEquivalentTo(new KeyValuePair<string, int>[] { new("abxyz", 2) });
+        subtree.TryGetValue("abxy", out _).Should().BeFalse();
+        _sut.TryGetValue("abc", out var value).Should().BeTrue();
+        value.Should().Be(1);
+        _sut.Keys.Should().Equal("abc");
+    }
+
+    [Test]
+    public void SearchAfterRemovalsFollowsMergedNodes()
+    {
+        _sut.Add("car", 1);
+        _sut.Add("cart", 2);
+        _sut.Add("carton", 3);
+        _sut.Add("cat", 4);
+
+        _sut.Remove("cart");
+        _sut.Search("cart").Should().BeEquivalentTo(new KeyValuePair<string, int>[] { new("carton", 3) });
+        _sut.Search("carto").Should().BeEquivalentTo(new KeyValuePair<string, int>[] { new("carton", 3) });
+
+        _sut.Remove("carton");
+        _sut.Search("cart").Should().BeEmpty();
+        _sut.Search("car").Should().BeEquivalentTo(new KeyValuePair<string, int>[] { new("car", 1) });
+
+        _sut.Remove("cat");
+        _sut.Search("cat").Should().BeEmpty();
+        _sut.Search("ca").Should().BeEquivalentTo(new KeyValuePair<string, int>[] { new("car", 1) });
+    }
+
+    [Test]
+    public void TryGetValueOnBranchNodeWithoutValueReturnsFalse()
+    {
+        _sut.Add("abx", 1);
+        _sut.Add("aby", 2);
+
+        _sut.TryGetValue("ab", out var value).Should().BeFalse();
+        value.Should().Be(0);
+        _sut.Keys.Should().BeEquivalentTo(["abx", "aby"]);
+    }
+
+    [Test]
+    public void AddOverwritesBranchNodeValueAndKeepsDescendants()
+    {
+        _sut.Add("abx", 1);
+        _sut.Add("aby", 2);
+        _sut.Add("ab", 3);
+        _sut.Add("ab", 4);
+
+        _sut.Search("ab").Should().BeEquivalentTo(new KeyValuePair<string, int>[]
+        {
+            new("ab", 4),
+            new("abx", 1),
+            new("aby", 2)
+        });
+    }
+
+    [Test]
+    public void GetOrAddKeepsExistingValueAndFillsBranchNode()
+    {
+        var trie = new GetOrAddTrie();
+
+        trie.GetOrAdd("abx", 1).Should().Be(1);
+        trie.GetOrAdd("abx", 2).Should().Be(1);
+        trie.GetOrAdd("aby", 3).Should().Be(3);
+        trie.GetOrAdd("ab", 4).Should().Be(4);
+        trie.GetOrAdd("ab", 5).Should().Be(4);
+        trie.Add("ab", 6);
+        trie.GetOrAdd("ab", 7).Should().Be(6);
+
+        trie.Search(string.Empty).Should().BeEquivalentTo(new KeyValuePair<string, int>[]
+        {
+            new("ab", 6),
+            new("abx", 1),
+            new("aby", 3)
+        });
+    }
+
+    [Test]
+    public void ClearThenKeysIsEmptyAndTrieIsReusable()
+    {
+        _sut.Add("a", 1);
+        _sut.Add("ab", 2);
+        _sut.Add("b", 3);
+
+        _sut.Clear();
+        _sut.Clear();
+
+        _sut.Keys.Should().BeEmpty();
+        _sut.TryGetValue("a", out _).Should().BeFalse();
+        _sut.Search("a").Should().BeEmpty();
+        _sut.Prune("a", out _).Should().BeFalse();
+
+        _sut.Add("ab", 4);
+        _sut.Search(string.Empty).Should().BeEquivalentTo(new KeyValuePair<string, int>[] { new("ab", 4) });
+    }
+
+    [Test]
+    public void ClearDoesNotAffectPreviouslyPrunedSubtree()
+    {
+        _sut.Add("ab", 1);
+        _sut.Add("abc", 2);
+        _sut.Add("b", 3);
+        _sut.Prune("ab", out var subtree).Should().BeTrue();
+
+        _sut.Clear();
+
+        _sut.Keys.Should().BeEmpty();
+        subtree.Keys.Should().BeEquivalentTo(["ab", "abc"]);
+    }
+
+    [Test]
+    public void CanStoreNullAndDefaultValues()
+    {
+        var trie = new ConcurrentTrie<string>();
+        trie.Add("a", null);
+
+        trie.TryGetValue("a", out var text).Should().BeTrue();
+        text.Should().BeNull();
+        trie.Keys.Should().Equal("a");
+        trie.Remove("a");
+        trie.Keys.Should().BeEmpty();
+
+        _sut.Add("b", 0);
+        _sut.TryGetValue("b", out var number).Should().BeTrue();
+        number.Should().Be(0);
+        _sut.Keys.Should().Equal("b");
+    }
+
+    private static readonly KeyValuePair<string, int>[] _branchingItems = [new("abc", 1), new("abx", 2), new("b", 3)];
+
+    private void AddBranchingItems()
+    {
+        foreach (var (key, value) in _branchingItems)
+            _sut.Add(key, value);
+    }
+
+    private class GetOrAddTrie : ConcurrentTrie<int>
+    {
+        public int GetOrAdd(string key, int value)
+        {
+            GetOrAddNode(key, value).TryGetValue(out var stored);
+
+            return stored;
+        }
+    }
 }
