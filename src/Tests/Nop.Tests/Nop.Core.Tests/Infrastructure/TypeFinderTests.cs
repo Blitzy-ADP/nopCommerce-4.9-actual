@@ -2,6 +2,8 @@
 using Nop.Core.Infrastructure;
 using Nop.Services.Events;
 using Nop.Tests.Nop.Web.Tests.Events;
+using Nop.Web.Factories;
+using Nop.Web.Framework.Validators;
 using NUnit.Framework;
 
 namespace Nop.Tests.Nop.Core.Tests.Infrastructure;
@@ -36,7 +38,7 @@ public class TypeFinderTests : BaseNopTest
         var finder = GetService<ITypeFinder>();
         var types = finder.FindClassesOfType<IEdgeShape>(false).ToList();
 
-        types.Should().Contain([typeof(EdgeShapeBase), typeof(EdgeSquare), typeof(EdgeCircle)]);
+        types.Should().BeEquivalentTo([typeof(EdgeShapeBase), typeof(EdgeSquare), typeof(EdgeCircle), typeof(EdgeShapeValue)]);
         types.Should().NotContain(t => t.IsInterface);
     }
 
@@ -101,9 +103,14 @@ public class TypeFinderTests : BaseNopTest
     [SetCulture("tr-TR")]
     public void GetAssemblyByNameIgnoresCaseOfFullNameUnderTurkishCulture()
     {
-        var assembly = typeof(IConsumer<>).Assembly;
+        var finder = GetService<ITypeFinder>();
+        System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("Nop.Tests.EdgeTwin, Version=1.0.0.0"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+        System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("Nop.Tests.EdgeTwin, Version=2.0.0.0"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+        var assemblies = finder.GetAssemblies();
 
-        GetService<ITypeFinder>().GetAssemblyByName(assembly.FullName.ToUpperInvariant()).Should().BeSameAs(assembly);
+        assemblies.Count(a => a.GetName().Name == "Nop.Tests.EdgeTwin").Should().Be(2);
+        assemblies.Should().Contain([typeof(IConsumer<>).Assembly, typeof(ICatalogModelFactory).Assembly, typeof(BaseNopValidator<>).Assembly])
+            .And.OnlyContain(assembly => finder.GetAssemblyByName(assembly.FullName.ToUpperInvariant()) == assembly);
     }
 
     [Test]
@@ -120,25 +127,25 @@ public class TypeFinderTests : BaseNopTest
         GetService<ITypeFinder>().GetAssemblyByName("Nop.Unknown.Edge, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null").Should().BeNull();
     }
 
-    public interface IEdgeShape;
+    private interface IEdgeShape;
 
-    public interface IEdgeRoundShape : IEdgeShape;
+    private interface IEdgeRoundShape : IEdgeShape;
 
-    public abstract class EdgeShapeBase : IEdgeShape;
+    private abstract class EdgeShapeBase : IEdgeShape;
 
-    public class EdgeSquare : EdgeShapeBase;
+    private class EdgeSquare : EdgeShapeBase;
 
-    public class EdgeCircle : IEdgeRoundShape;
+    private class EdgeCircle : IEdgeRoundShape;
 
-    public struct EdgeShapeValue : IEdgeShape;
+    private struct EdgeShapeValue : IEdgeShape;
 
-    public interface IEdgeHandler<T>;
+    private interface IEdgeHandler<T>;
 
-    public abstract class EdgeHandlerBase<T> : IEdgeHandler<T>;
+    private abstract class EdgeHandlerBase<T> : IEdgeHandler<T>;
 
-    public class EdgeIntHandler : IEdgeHandler<int>;
+    private class EdgeIntHandler : IEdgeHandler<int>;
 
-    public class EdgeStringHandler : EdgeHandlerBase<string>;
+    private class EdgeStringHandler : EdgeHandlerBase<string>;
 
-    public class EdgeMultiHandler : IEdgeHandler<int>, IEdgeHandler<string>;
+    private class EdgeMultiHandler : IEdgeHandler<int>, IEdgeHandler<string>;
 }
