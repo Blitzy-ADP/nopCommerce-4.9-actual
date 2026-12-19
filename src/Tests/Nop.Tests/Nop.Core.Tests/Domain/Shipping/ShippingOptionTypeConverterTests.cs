@@ -194,21 +194,13 @@ public class ShippingOptionTypeConverterTests
     public void CanRoundTripRateUnderCommaDecimalCulture(string cultureName)
     {
         var converter = TypeDescriptor.GetConverter(typeof(ShippingOption));
-        var previousCulture = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = new CultureInfo(cultureName);
+        using var cultureScope = new CultureScope(cultureName);
 
-            var result = converter.ConvertTo(new ShippingOption { Rate = 1234.5M }, typeof(string)) as string;
-            var shippingOptionOutput = converter.ConvertFrom(result) as ShippingOption;
+        var result = converter.ConvertTo(new ShippingOption { Rate = 1234.5M }, typeof(string)) as string;
+        var shippingOptionOutput = converter.ConvertFrom(result) as ShippingOption;
 
-            result.Should().Contain("<Rate>1234.5</Rate>");
-            shippingOptionOutput.Rate.Should().Be(1234.5M);
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previousCulture;
-        }
+        result.Should().Contain("<Rate>1234.5</Rate>");
+        shippingOptionOutput.Rate.Should().Be(1234.5M);
     }
 
     [TestCase("")]

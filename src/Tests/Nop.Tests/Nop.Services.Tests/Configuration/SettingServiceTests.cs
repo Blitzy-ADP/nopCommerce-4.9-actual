@@ -1,7 +1,9 @@
 ﻿using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using Nop.Core.Configuration;
 using Nop.Core.Domain.Catalog;
 using Nop.Core.Domain.Configuration;
+using Nop.Data.Configuration;
 using Nop.Services.Configuration;
 using NUnit.Framework;
 
@@ -233,10 +235,20 @@ public class SettingServiceTests : ServiceTest<Setting>
         setting.Should().Be("grid");
     }
 
+    [TestCase("CATALOGSETTINGS.DEFAULTVIEWMODE")]
+    [TestCase("  CatalogSettings.DefaultViewMode  ")]
+    [TestCase("\tCatalogSettings.DefaultViewMode\r\n")]
+    public void GetSettingByKeyAndGetSettingIgnoreKeyCaseAndSurroundingWhitespace(string key)
+    {
+        _settingService.GetSettingByKey<string>(key).Should().Be("grid");
+        _settingService.GetSetting(key).Value.Should().Be("grid");
+    }
+
     [Test]
+    [SetCulture("tr-TR")]
     public async Task GetSettingByKeyAsyncNormalisesUppercaseKeyUnderTurkishCulture()
     {
-        await RunIsolatedAsync("tr-TR", async () =>
+        await RunIsolatedAsync(async () =>
         {
             "I".ToLower(System.Globalization.CultureInfo.CurrentCulture).Should().Be("\u0131");
 
@@ -249,7 +261,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task SetSettingAsyncNormalisesKeyAndUpdatesSingleRow()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("  SettingServiceTests.Edge.MixedCase  ", "first");
             await _settingService.SetSettingAsync("SETTINGSERVICETESTS.EDGE.MIXEDCASE", "second");
@@ -265,6 +277,25 @@ public class SettingServiceTests : ServiceTest<Setting>
         }, "SettingServiceTests.Edge.MixedCase");
     }
 
+    [Test]
+    public async Task SetSettingNormalisesKeyAndUpdatesSingleRow()
+    {
+        await RunIsolatedAsync(async () =>
+        {
+            _settingService.SetSetting("  SettingServiceTests.Edge.SyncMixedCase  ", "first");
+            _settingService.SetSetting("SETTINGSERVICETESTS.EDGE.SYNCMIXEDCASE", "second");
+
+            var rows = (await _settingService.GetAllSettingsAsync())
+                .Where(setting => setting.Name.Contains("edge.syncmixedcase", StringComparison.InvariantCultureIgnoreCase))
+                .ToList();
+
+            rows.Should().ContainSingle();
+            rows[0].Name.Should().Be("settingservicetests.edge.syncmixedcase");
+            rows[0].Value.Should().Be("second");
+            rows[0].StoreId.Should().Be(0);
+        }, "SettingServiceTests.Edge.SyncMixedCase");
+    }
+
     [TestCase(0, false, "shared")]
     [TestCase(0, true, "shared")]
     [TestCase(1, false, "store")]
@@ -273,7 +304,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [TestCase(2, true, "shared")]
     public async Task GetSettingByKeyAsyncResolvesStoreValueAndSharedFallback(int storeId, bool loadSharedValueIfNotFound, string expected)
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Scoped", "shared");
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Scoped", "store", 1);
@@ -289,7 +320,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [TestCase(2, true)]
     public async Task GetSettingByKeyAsyncIgnoresOtherStoreValueWithoutSharedValue(int storeId, bool loadSharedValueIfNotFound)
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.StoreOnly", "store", 1);
 
@@ -299,9 +330,10 @@ public class SettingServiceTests : ServiceTest<Setting>
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public async Task SetAndGetDecimalSettingUseInvariantFormatUnderGermanCulture()
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator.Should().Be(",");
 
@@ -313,9 +345,10 @@ public class SettingServiceTests : ServiceTest<Setting>
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public async Task SetAndGetDoubleSettingUseInvariantFormatUnderGermanCulture()
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator.Should().Be(",");
 
@@ -329,9 +362,10 @@ public class SettingServiceTests : ServiceTest<Setting>
     [TestCase("True", true)]
     [TestCase("true", true)]
     [TestCase("FALSE", false)]
+    [SetCulture("de-DE")]
     public async Task GetSettingByKeyAsyncParsesBooleanText(string storedValue, bool expected)
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Boolean", storedValue);
 
@@ -341,9 +375,10 @@ public class SettingServiceTests : ServiceTest<Setting>
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public async Task GetSettingByKeyAsyncRejectsNumericBooleanText()
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Boolean", "1");
 
@@ -359,9 +394,10 @@ public class SettingServiceTests : ServiceTest<Setting>
     [TestCase("pricedesc", ProductSortingEnum.PriceDesc)]
     [TestCase("5", ProductSortingEnum.NameAsc)]
     [TestCase("15", ProductSortingEnum.CreatedOn)]
+    [SetCulture("de-DE")]
     public async Task GetSettingByKeyAsyncParsesEnumByNameOrNumber(string storedValue, ProductSortingEnum expected)
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Enum", storedValue);
 
@@ -372,9 +408,10 @@ public class SettingServiceTests : ServiceTest<Setting>
 
     [TestCase("2147483647", int.MaxValue)]
     [TestCase("-2147483648", int.MinValue)]
+    [SetCulture("de-DE")]
     public async Task GetSettingByKeyAsyncParsesInt32Boundaries(string storedValue, int expected)
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Int32", storedValue);
 
@@ -385,9 +422,10 @@ public class SettingServiceTests : ServiceTest<Setting>
 
     [TestCase("2147483648")]
     [TestCase("-2147483649")]
+    [SetCulture("de-DE")]
     public async Task GetSettingByKeyAsyncRejectsInt32Overflow(string storedValue)
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Int32", storedValue);
 
@@ -403,11 +441,12 @@ public class SettingServiceTests : ServiceTest<Setting>
     [TestCase(2024, 2, 29, 13, 45, 30, "02/29/2024 13:45:30")]
     [TestCase(2024, 2, 29, 0, 0, 0, "2024-02-29")]
     [TestCase(1, 1, 1, 0, 0, 0, "")]
+    [SetCulture("de-DE")]
     public async Task SetAndGetDateTimeSettingUseInvariantFormatUnderGermanCulture(int year, int month, int day, int hour, int minute, int second, string expectedStoredValue)
     {
         var value = new DateTime(year, month, day, hour, minute, second);
 
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.DateTime", value);
 
@@ -418,9 +457,10 @@ public class SettingServiceTests : ServiceTest<Setting>
 
     [TestCase(new[] { 3, 1, 2 }, "3,1,2")]
     [TestCase(new int[] { }, "")]
+    [SetCulture("de-DE")]
     public async Task SetAndGetIntegerListSettingPreserveOrder(int[] values, string expectedStoredValue)
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.List", values.ToList());
 
@@ -430,9 +470,10 @@ public class SettingServiceTests : ServiceTest<Setting>
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public async Task SetSettingAsyncStoresNullStringAsEmptyValue()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync<string>("SettingServiceTests.Edge.NullString", null);
 
@@ -444,9 +485,10 @@ public class SettingServiceTests : ServiceTest<Setting>
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public async Task GetSettingByKeyAsyncRejectsUnconvertibleInt32Value()
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Int32", "abc");
 
@@ -460,9 +502,10 @@ public class SettingServiceTests : ServiceTest<Setting>
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public async Task GetSettingByKeyAsyncRejectsUnknownEnumName()
     {
-        await RunIsolatedAsync("de-DE", async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Enum", "Bogus");
 
@@ -476,9 +519,27 @@ public class SettingServiceTests : ServiceTest<Setting>
     }
 
     [Test]
+    public void BindInvalidTypedConfigurationValueReportsPathAndTypeOnly()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string> { ["ConnectionStrings:DataProvider"] = "foo" })
+            .Build();
+        var config = new DataConfig();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            configuration.GetSection(config.Name).Bind(config, options => options.BindNonPublicProperties = true));
+
+        exception.Message.Should().Be("Failed to convert configuration value at 'ConnectionStrings:DataProvider' to type 'Nop.Data.DataProviderType'.");
+        exception.InnerException.Should().BeOfType<FormatException>()
+            .Which.Message.Should().Be("foo is not a valid value for DataProviderType.");
+        exception.InnerException.InnerException.Should().BeOfType<ArgumentException>()
+            .Which.Message.Should().Be("Requested value 'foo' was not found.");
+    }
+
+    [Test]
     public async Task LoadSettingAsyncSkipsUnconvertibleStoredValue()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("TestSettings.ServerName", "Ruby");
             await _settingService.SetSettingAsync("TestSettings.PortNumber", "abc");
@@ -493,7 +554,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task SetSettingAsyncWithoutClearingCacheHidesInsertedValueUntilCacheCleared()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Uncached", "value", clearCache: false);
 
@@ -508,7 +569,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task SetSettingAsyncWithoutClearingCacheKeepsPreviousValueUntilCacheCleared()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SetSettingAsync("SettingServiceTests.Edge.Uncached", "first");
             (await _settingService.GetSettingByKeyAsync<string>("SettingServiceTests.Edge.Uncached")).Should().Be("first");
@@ -526,7 +587,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task DeleteSettingAsyncForMissingKeyIsNoOp()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             var countBefore = (await _settingService.GetAllSettingsAsync()).Count;
 
@@ -540,7 +601,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task DeleteSettingAsyncForStoreWithoutOverrideKeepsSharedValue()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SaveSettingAsync(new TestSettings { Ip = "192.168.0.1" }, settings => settings.Ip);
 
@@ -566,7 +627,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task SettingExistsAsyncReturnsFalseForPropertyNeverSaved()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SaveSettingAsync(new TestSettings { ServerName = "Ruby" }, settings => settings.ServerName);
 
@@ -579,7 +640,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [TestCase(1, false)]
     public async Task SettingExistsAsyncDoesNotFallBackToSharedValue(int storeId, bool expected)
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SaveSettingAsync(new TestSettings { Ip = "192.168.0.1" }, settings => settings.Ip);
 
@@ -591,7 +652,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task LoadSettingAsyncLeavesMissingPropertiesAtDefault()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SaveSettingAsync(new TestSettings { ServerName = "Ruby", PortNumber = 21 }, settings => settings.ServerName);
 
@@ -608,7 +669,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task LoadSettingAsyncUsesSharedValuesForStoreWithoutOverride()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SaveSettingAsync(new TestSettings
             {
@@ -632,7 +693,7 @@ public class SettingServiceTests : ServiceTest<Setting>
     [Test]
     public async Task LoadSettingAsyncCombinesStoreOverrideWithSharedValues()
     {
-        await RunIsolatedAsync(null, async () =>
+        await RunIsolatedAsync(async () =>
         {
             await _settingService.SaveSettingAsync(new TestSettings
             {
@@ -654,24 +715,17 @@ public class SettingServiceTests : ServiceTest<Setting>
         });
     }
 
-    private async Task RunIsolatedAsync(string cultureName, Func<Task> test, params string[] keys)
+    private async Task RunIsolatedAsync(Func<Task> test, params string[] keys)
     {
-        var originalCulture = System.Globalization.CultureInfo.CurrentCulture;
-
         try
         {
-            if (!string.IsNullOrEmpty(cultureName))
-                System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(cultureName);
-
             await test();
         }
         finally
         {
-            System.Globalization.CultureInfo.CurrentCulture = originalCulture;
-
             var allSettings = await _settingService.GetAllSettingsAsync();
             await _settingService.DeleteSettingsAsync(allSettings
-                .Where(setting => keys.Any(key => setting.Name.Equals(key.Trim(), StringComparison.InvariantCultureIgnoreCase)))
+                .Where(setting => keys.Any(key => setting.Name.Trim().Equals(key.Trim(), StringComparison.InvariantCultureIgnoreCase)))
                 .ToList());
             await _settingService.DeleteSettingAsync<TestSettings>();
             await _settingService.ClearCacheAsync();

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Primitives;
 using Moq;
+using Nop.Tests.Nop.Core.Tests;
 using Nop.Web.Framework.Mvc.ModelBinding.Binders;
 using NUnit.Framework;
 
@@ -214,10 +215,11 @@ public class InvariantNumberModelBinderTests
         globalizedBinder.Verify(binder => binder.BindModelAsync(It.IsAny<ModelBindingContext>()), Times.Never());
     }
 
-    [Test]
-    public async Task ShouldBindFirstOfMultiplePostedValues()
+    [TestCase("en-US")]
+    [TestCase("de-DE")]
+    public async Task ShouldBindFirstOfMultiplePostedValues(string cultureName)
     {
-        var bindingContext = await BindAsync(typeof(decimal), "en-US", "1.5", "abc");
+        var bindingContext = await BindAsync(typeof(decimal), cultureName, "1.5", "abc");
 
         AssertBound(bindingContext, 1.5m);
     }
@@ -310,28 +312,17 @@ public class InvariantNumberModelBinderTests
 
     private static async Task<ModelBindingContext> BindAsync(IModelBinder binder, Type modelType, string cultureName, params string[] values)
     {
-        var previousCulture = CultureInfo.CurrentCulture;
-        var previousUICulture = CultureInfo.CurrentUICulture;
-        try
-        {
-            CultureInfo.CurrentCulture = new CultureInfo(cultureName);
-            CultureInfo.CurrentUICulture = new CultureInfo(cultureName);
+        using var cultureScope = new CultureScope(cultureName, includeUICulture: true);
 
-            var form = new FormCollection(new Dictionary<string, StringValues> { [MODEL_NAME] = new(values) });
-            var valueProvider = new FormValueProvider(BindingSource.Form, form, CultureInfo.CurrentCulture);
-            var actionContext = new ActionContext { HttpContext = new DefaultHttpContext() };
-            var bindingContext = DefaultModelBindingContext.CreateBindingContext(actionContext, valueProvider,
-                new EmptyModelMetadataProvider().GetMetadataForType(modelType), null, MODEL_NAME);
+        var form = new FormCollection(new Dictionary<string, StringValues> { [MODEL_NAME] = new(values) });
+        var valueProvider = new FormValueProvider(BindingSource.Form, form, CultureInfo.CurrentCulture);
+        var actionContext = new ActionContext { HttpContext = new DefaultHttpContext() };
+        var bindingContext = DefaultModelBindingContext.CreateBindingContext(actionContext, valueProvider,
+            new EmptyModelMetadataProvider().GetMetadataForType(modelType), null, MODEL_NAME);
 
-            await binder.BindModelAsync(bindingContext);
+        await binder.BindModelAsync(bindingContext);
 
-            return bindingContext;
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previousCulture;
-            CultureInfo.CurrentUICulture = previousUICulture;
-        }
+        return bindingContext;
     }
 
     private sealed class ProviderContext(ModelMetadata metadata, IModelMetadataProvider provider, IServiceProvider services)

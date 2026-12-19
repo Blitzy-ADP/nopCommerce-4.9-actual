@@ -6,6 +6,7 @@ using Nop.Core.Events;
 using Nop.Data;
 using Nop.Services.Events;
 using Nop.Services.Localization;
+using Nop.Tests.Nop.Core.Tests;
 using NUnit.Framework;
 
 namespace Nop.Tests.Nop.Services.Tests.Localization;
@@ -258,12 +259,19 @@ public class LocalizationServiceTests : ServiceTest
     public async Task AddOrUpdateLocaleResourceShouldNotChangeAnythingForEmptyDictionary(bool useAsync)
     {
         var count = _lsrRepository.Table.Count();
-        LocaleResourceConsumer.UpdateCount = 0;
+        var updateCount = LocaleResourceConsumer.UpdateCount;
 
-        await AddOrUpdateResourcesAsync(new Dictionary<string, string>(), useAsync);
+        try
+        {
+            await AddOrUpdateResourcesAsync(new Dictionary<string, string>(), useAsync);
 
-        _lsrRepository.Table.Count().Should().Be(count);
-        LocaleResourceConsumer.UpdateCount.Should().Be(0);
+            _lsrRepository.Table.Count().Should().Be(count);
+            LocaleResourceConsumer.UpdateCount.Should().Be(updateCount);
+        }
+        finally
+        {
+            LocaleResourceConsumer.UpdateCount = updateCount;
+        }
     }
 
     [TestCase("en-US", true)]
@@ -272,13 +280,12 @@ public class LocalizationServiceTests : ServiceTest
     [TestCase("tr-TR", false)]
     public async Task AddOrUpdateLocaleResourceShouldCollapseKeysDifferingOnlyInCase(string cultureName, bool useAsync)
     {
-        var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
         var language = await GetDefaultLanguageAsync();
         var name = $"{PREFIX}.Title.Ünïcödé";
 
         try
         {
-            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(cultureName);
+            using var cultureScope = new CultureScope(cultureName);
 
             await AddOrUpdateResourcesAsync(new Dictionary<string, string> { [name] = "Value1" }, useAsync);
             await AddOrUpdateResourcesAsync(new Dictionary<string, string> { [name.ToUpperInvariant()] = "Value2" }, useAsync);
@@ -291,7 +298,6 @@ public class LocalizationServiceTests : ServiceTest
         }
         finally
         {
-            System.Globalization.CultureInfo.CurrentCulture = previousCulture;
             await _localizationService.DeleteLocaleResourcesAsync(PREFIX);
         }
     }
@@ -351,6 +357,7 @@ public class LocalizationServiceTests : ServiceTest
         var name = $"{PREFIX}.LongValue";
         var value = string.Concat(Enumerable.Repeat("Жx", 2000));
         var changedValue = value[..^1] + "y";
+        var previousUpdateCount = LocaleResourceConsumer.UpdateCount;
 
         try
         {
@@ -361,17 +368,18 @@ public class LocalizationServiceTests : ServiceTest
             resources.Select(p => p.ResourceValue).Should().Equal(value);
             resources[0].ResourceValue.Should().HaveLength(4000);
 
-            LocaleResourceConsumer.UpdateCount = 0;
+            var updateCount = LocaleResourceConsumer.UpdateCount;
             await _localizationService.AddOrUpdateLocaleResourceAsync(new Dictionary<string, string> { [name] = value });
-            LocaleResourceConsumer.UpdateCount.Should().Be(0);
+            LocaleResourceConsumer.UpdateCount.Should().Be(updateCount);
 
             await _localizationService.AddOrUpdateLocaleResourceAsync(new Dictionary<string, string> { [name] = changedValue });
-            LocaleResourceConsumer.UpdateCount.Should().Be(1);
+            LocaleResourceConsumer.UpdateCount.Should().Be(updateCount + 1);
             GetPrefixedResources(language.Id).Select(p => p.ResourceValue).Should().Equal(changedValue);
             (await _localizationService.GetResourceAsync(name, language.Id, false)).Should().Be(changedValue);
         }
         finally
         {
+            LocaleResourceConsumer.UpdateCount = previousUpdateCount;
             await _localizationService.DeleteLocaleResourcesAsync(PREFIX);
         }
     }
@@ -600,7 +608,7 @@ public class LocalizationServiceTests : ServiceTest
             var resources = GetPrefixedResources(language.Id);
 
             resources.Select(p => p.ResourceName).Should().Equal(duplicateName.ToLowerInvariant(), sameName.ToLowerInvariant());
-            resources[0].ResourceValue.Should().BeOneOf("First", "Second");
+            resources[0].ResourceValue.Should().Be("Second");
             resources[1].ResourceValue.Should().Be("Same");
         }
         finally

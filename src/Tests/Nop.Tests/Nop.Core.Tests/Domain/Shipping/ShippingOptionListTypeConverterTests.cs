@@ -1,6 +1,5 @@
 ﻿using System.ComponentModel;
 using System.ComponentModel.Design.Serialization;
-using System.Globalization;
 using FluentAssertions;
 using Nop.Core.Domain.Shipping;
 using NUnit.Framework;
@@ -168,21 +167,13 @@ public class ShippingOptionListTypeConverterTests
     public void CanRoundTripRatesUnderCommaDecimalCulture(string cultureName)
     {
         var converter = TypeDescriptor.GetConverter(typeof(List<ShippingOption>));
-        var previousCulture = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = new CultureInfo(cultureName);
+        using var cultureScope = new CultureScope(cultureName);
 
-            var result = converter.ConvertTo(new List<ShippingOption> { new() { Rate = 1234.5M }, new() { Rate = -0.75M } }, typeof(string)) as string;
-            var shippingOptionsOutput = converter.ConvertFrom(result) as List<ShippingOption>;
+        var result = converter.ConvertTo(new List<ShippingOption> { new() { Rate = 1234.5M }, new() { Rate = -0.75M } }, typeof(string)) as string;
+        var shippingOptionsOutput = converter.ConvertFrom(result) as List<ShippingOption>;
 
-            result.Should().Contain("<Rate>1234.5</Rate>").And.Contain("<Rate>-0.75</Rate>");
-            shippingOptionsOutput.Select(option => option.Rate).Should().Equal(1234.5M, -0.75M);
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previousCulture;
-        }
+        result.Should().Contain("<Rate>1234.5</Rate>").And.Contain("<Rate>-0.75</Rate>");
+        shippingOptionsOutput.Select(option => option.Rate).Should().Equal(1234.5M, -0.75M);
     }
 
     [TestCase("")]

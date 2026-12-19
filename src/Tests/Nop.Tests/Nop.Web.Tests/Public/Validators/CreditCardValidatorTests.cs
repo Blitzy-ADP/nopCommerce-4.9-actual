@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using FluentAssertions;
+using Nop.Tests.Nop.Core.Tests;
 using Nop.Web.Framework.Validators;
 using NUnit.Framework;
 
@@ -59,8 +60,11 @@ public class CreditCardValidatorTests
     [TestCase("4111111111111111a", false)]
     [TestCase("  4111111111111111  ", true)]
     [TestCase("4111 -1111- 1111 -1111", true)]
-    [TestCase("\u0664\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661\u0661", false)]
-    [TestCase("\uFF14\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11\uFF11", false)]
+    [TestCase("", false)]
+    [TestCase(" ", false)]
+    [TestCase("  \t  ", false)]
+    [TestCase("411111111111111\u00B9", false)]
+    [TestCase("411111111111111\u2460", false)]
     public async Task IsValidEdgeCaseTests(string creditCard, bool expected)
     {
         var result = await _validator.ValidateAsync(new Person { CreditCard = creditCard });
@@ -69,6 +73,8 @@ public class CreditCardValidatorTests
 
     [TestCase("4111 1111 1111 1111", true)]
     [TestCase("4111 1111 1111 1112", false)]
+    [TestCase("6094404772467638024424647953289206996559360528190279048991294714025990754753709857098381061109041176", true)]
+    [TestCase("6094404772467638024424647953289206996559360528190279048991294714025990754753709857098381061109041170", false)]
     public async Task IsValidHundredCharacterInputTests(string creditCard, bool expected)
     {
         var value = creditCard.PadLeft(60).PadRight(100);
@@ -82,24 +88,12 @@ public class CreditCardValidatorTests
     [TestCase("hi-IN")]
     public async Task IsValidCultureIndependentTests(string cultureName)
     {
-        var currentCulture = CultureInfo.CurrentCulture;
-        var currentUICulture = CultureInfo.CurrentUICulture;
+        using var cultureScope = new CultureScope(cultureName, includeUICulture: true);
 
-        try
-        {
-            CultureInfo.CurrentCulture = new CultureInfo(cultureName);
-            CultureInfo.CurrentUICulture = new CultureInfo(cultureName);
+        var result = await _validator.ValidateAsync(new Person { CreditCard = "4111 1111 1111 1111" });
+        result.IsValid.Should().BeTrue();
 
-            var result = await _validator.ValidateAsync(new Person { CreditCard = "4111 1111 1111 1111" });
-            result.IsValid.Should().BeTrue();
-
-            result = await _validator.ValidateAsync(new Person { CreditCard = "4111 1111 1111 1112" });
-            result.IsValid.Should().BeFalse();
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = currentCulture;
-            CultureInfo.CurrentUICulture = currentUICulture;
-        }
+        result = await _validator.ValidateAsync(new Person { CreditCard = "4111 1111 1111 1112" });
+        result.IsValid.Should().BeFalse();
     }
 }

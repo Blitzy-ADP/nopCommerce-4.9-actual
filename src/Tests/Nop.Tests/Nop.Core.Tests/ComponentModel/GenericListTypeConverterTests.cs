@@ -243,21 +243,13 @@ public class GenericListTypeConverter
     public void CanConvertDecimalListInvariantlyUnderCurrentCulture(string cultureName)
     {
         var converter = new GenericListTypeConverter<decimal>();
-        var previousCulture = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = new CultureInfo(cultureName);
+        using var cultureScope = new CultureScope(cultureName);
 
-            (converter.ConvertFrom("1.5,-2.25") as List<decimal>).Should().Equal(1.5M, -2.25M);
-            (converter.ConvertFrom(null, CultureInfo.InvariantCulture, "1.5,-2.25") as List<decimal>).Should().Equal(1.5M, -2.25M);
-            (converter.ConvertFrom(null, CultureInfo.CurrentCulture, "1.5,-2.25") as List<decimal>).Should().Equal(1.5M, -2.25M);
-            converter.ConvertTo(new List<decimal> { 1.5M, -2.25M, 1000M }, typeof(string)).Should().Be("1.5,-2.25,1000");
-            converter.ConvertTo(null, CultureInfo.CurrentCulture, new List<decimal> { 1.5M }, typeof(string)).Should().Be("1.5");
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previousCulture;
-        }
+        (converter.ConvertFrom("1.5,-2.25") as List<decimal>).Should().Equal(1.5M, -2.25M);
+        (converter.ConvertFrom(null, CultureInfo.InvariantCulture, "1.5,-2.25") as List<decimal>).Should().Equal(1.5M, -2.25M);
+        (converter.ConvertFrom(null, CultureInfo.CurrentCulture, "1.5,-2.25") as List<decimal>).Should().Equal(1.5M, -2.25M);
+        converter.ConvertTo(new List<decimal> { 1.5M, -2.25M, 1000M }, typeof(string)).Should().Be("1.5,-2.25,1000");
+        converter.ConvertTo(null, CultureInfo.CurrentCulture, new List<decimal> { 1.5M }, typeof(string)).Should().Be("1.5");
     }
 
     [Test]

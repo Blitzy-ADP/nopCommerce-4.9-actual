@@ -86,7 +86,7 @@ pie title Project Completion — 60.6% Complete
 | Integration and observability parity | 16 | ECB, VIES, the Facebook challenge, widgets, SMTP, the scheduler, Redis and SQL Server distributed caches, Lucene, the Log table and container logs |
 | Performance measurement and root cause | 16 | Paired load, latency, CPU and JIT profiling, with the regression traced to expression compilation under TieredPGO |
 | Compatibility-halt analysis | 16 | Root cause, evidence and options for the sorting, SQL Server driver and package-behaviour halts |
-| Upgrade record (`NET10_UPGRADE_REPORT.md`) | 16 | At a Glance, findings, Open Items, 33 evidence entries, a Change Ledger covering 100 files and 143 recorded pre-existing issues |
+| Upgrade record (`NET10_UPGRADE_REPORT.md`) | 16 | At a Glance, findings, Open Items, 33 evidence entries, a Change Ledger covering 100 files and 145 recorded pre-existing issues |
 | **Total** | **206** | |
 
 ## 2.2 Remaining Work Detail
@@ -129,7 +129,7 @@ The 8 skipped tests are in `ConcurrentTrieTests`, which carries `[Ignore]` attri
 
 A stale in-flight cache entry race in the distributed cache reproduces on .NET 9 and .NET 10: `DistributedCacheManagerTests` tests `SholdThrowsExceptionButNotCacheIt`, `CanGet` and `CanGetAsObject` failed intermittently on both, `GetsLazily` so far only on .NET 9. `LockerTests.Distributed_CanCancelAsync` failed in 2 of 25 .NET 9 runs and 0 of 25 .NET 10 runs in an earlier paired check. `NET10_UPGRADE_REPORT.md` records both races as pre-existing (E21).
 
-The edge-case review recorded eight pre-existing defects and fixed none (Rule 1): a newsletter import creates two subscriptions for a new email repeated in one file; a distributed-cache read can reuse a stale in-flight result; the shared Redis test subscriber delivers every message regardless of channel and never releases handlers; the card validator accepts non-ASCII decimal digits; assembly lookup by simple name is nondeterministic; subscriber emails over 255 characters are silently truncated to a different address; canonically equivalent names get different SEO slugs; and a negative cache time makes distributed cache reads throw (E21).
+The edge-case review recorded ten pre-existing defects and fixed none (Rule 1): a newsletter import creates two subscriptions for a new email repeated in one file; a distributed-cache read can reuse a stale in-flight result; the shared Redis test subscriber delivers every message regardless of channel and never releases handlers; the card validator accepts non-ASCII decimal digits and input of only separators; the number binder cannot bind big integers; assembly lookup by simple name is nondeterministic; subscriber emails over 255 characters are silently truncated to a different address; canonically equivalent names get different SEO slugs; and a negative cache time makes distributed cache reads throw (E21).
 
 **Not covered — test these before release:**
 
@@ -176,7 +176,7 @@ The edge-case review recorded eight pre-existing defects and fixed none (Rule 1)
 | Criterion 5 — end-to-end startup | Install, 27 plugins, title, pages, admin | ❌ Fail | 95% | Every check passes except the store name in the title |
 | Criterion 6 — container | Build, library check, installed-page check | ❌ Fail | 95% | Every check passes except the store name in the title |
 | Provider comparison | Identical results on SQL Server, MySQL and PostgreSQL | ⚠ Partial | 95% | Product-review counts differ on MySQL and PostgreSQL (random sample data) |
-| Upgrade record and rules | Criterion 7 package table; Rule 1 Change Ledger; Rule 2 structure and word limits | ✅ Pass | 100% | `NET10_UPGRADE_REPORT.md`: 10 package tuples, 100-file ledger, At a Glance 277 of 400 words, body 2,486 of 2,500 |
+| Upgrade record and rules | Criterion 7 package table; Rule 1 Change Ledger; Rule 2 structure and word limits | ✅ Pass | 100% | `NET10_UPGRADE_REPORT.md`: 10 package tuples, 100-file ledger, At a Glance 277 of 400 words, body 2,496 of 2,500 |
 
 ## 5.2 AAP & Rule Divergences and Gaps
 
@@ -467,7 +467,7 @@ Install against port 8080, using a database hostname the container can reach, th
 | `src/Libraries/Nop.Services/Directory/StateProvinceService.cs:121-127` | State sort (open cold-cache defect) |
 | `src/Tests/Nop.Tests/SqLiteNopDataProvider.cs:220-221,311-312` | SQLite single-quoted literals |
 | `src/Tests/Nop.Tests/Nop.Data.Tests/EntityRepositoryTests.cs:305-315` | `CanOrderByDescendingAwait` |
-| `src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensions*Tests.cs`, `src/Tests/Nop.Tests/Nop.Services.Tests/Directory/{Country,StateProvince}ServiceTests.cs` | Edge-case fixtures holding the 11 halt-reproducing tests |
+| `src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensions*Tests.cs`, `src/Tests/Nop.Tests/Nop.Services.Tests/Directory/{Country,StateProvince}ServiceTests.cs`, `src/Tests/Nop.Tests/Nop.Services.Tests/Configuration/SettingServiceTests.cs` | Edge-case fixtures holding the 12 halt-reproducing tests |
 | `NET10_UPGRADE_REPORT.md` | Upgrade record: findings, Open Items, Change Ledger, evidence entries |
 | `README.md:13` | Product line still naming .NET 9 (left unchanged) |
 

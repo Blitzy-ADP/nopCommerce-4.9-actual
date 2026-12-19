@@ -63,6 +63,8 @@ public class CommonHelperTests
     [TestCase(null, "", true)]
     [TestCase("", "", true)]
     [TestCase("a", "", true)]
+    [TestCase(null, "b", true)]
+    [TestCase("", "b", true)]
     [TestCase("a", " ", false)]
     [TestCase("a", "b", false)]
     public void CanCheckAreNullOrEmpty(string first, string second, bool expected)
@@ -129,15 +131,17 @@ public class CommonHelperTests
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public void CanGetTypedValueWithInvariantCultureWhenCurrentCultureIsGerman()
     {
-        WithCulture("de-DE", () => CommonHelper.To<decimal>("1.5")).Should().Be(1.5m);
+        CommonHelper.To<decimal>("1.5").Should().Be(1.5m);
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public void ToShouldNotUseDecimalSeparatorOfCurrentCulture()
     {
-        Action action = () => WithCulture("de-DE", () => CommonHelper.To<decimal>("1,5"));
+        Action action = () => CommonHelper.To<decimal>("1,5");
         action.Should().ThrowExactly<ArgumentException>().WithInnerExceptionExactly<FormatException>();
     }
 
@@ -148,9 +152,10 @@ public class CommonHelperTests
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public void CanConvertDecimalToStringWithInvariantCultureWhenCurrentCultureIsGerman()
     {
-        WithCulture("de-DE", () => CommonHelper.To<string>(1.5m)).Should().Be("1.5");
+        CommonHelper.To<string>(1.5m).Should().Be("1.5");
     }
 
     [TestCase(null)]
@@ -162,9 +167,10 @@ public class CommonHelperTests
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public void CanGetNullableTypedValueWithInvariantCultureWhenCurrentCultureIsGerman()
     {
-        WithCulture("de-DE", () => CommonHelper.To<decimal?>("1.5")).Should().Be(1.5m);
+        CommonHelper.To<decimal?>("1.5").Should().Be(1.5m);
     }
 
     [TestCase("Friday")]
@@ -222,14 +228,12 @@ public class CommonHelperTests
     }
 
     [Test]
+    [SetCulture("de-DE")]
     public void SetPropertyShouldConvertValueWithInvariantCultureWhenCurrentCultureIsGerman()
     {
         var target = new PropertyTarget();
-        WithCulture("de-DE", () =>
-        {
-            CommonHelper.SetProperty(target, nameof(PropertyTarget.Amount), "1.5");
-            return target.Amount;
-        }).Should().Be(1.5m);
+        CommonHelper.SetProperty(target, nameof(PropertyTarget.Amount), "1.5");
+        target.Amount.Should().Be(1.5m);
     }
 
     [Test]
@@ -267,9 +271,10 @@ public class CommonHelperTests
     [TestCase("SNAKE__CASE", "SnakeCase")]
     [TestCase("_SNAKE_CASE_", "SnakeCase")]
     [TestCase("ÜBER_STRASSE", "ÜberStrasse")]
+    [SetCulture("en-US")]
     public void CanConvertSnakeCaseToPascalCase(string str, string expected)
     {
-        WithCulture("en-US", () => CommonHelper.SnakeCaseToPascalCase(str)).Should().Be(expected);
+        CommonHelper.SnakeCaseToPascalCase(str).Should().Be(expected);
     }
 
     [TestCase(2000, 2, 29, 2001, 2, 28, 0)]
@@ -312,12 +317,21 @@ public class CommonHelperTests
         action.Should().ThrowExactly<ArgumentOutOfRangeException>();
     }
 
+    [TestCase(-2, -1, -2)]
+    [TestCase(0, 1, 0)]
+    [TestCase(5, 6, 5)]
+    public void CanGenerateRandomIntegerWhenIntervalHoldsSingleValue(int min, int max, int expected)
+    {
+        CommonHelper.GenerateRandomInteger(min, max).Should().Be(expected);
+    }
+
     [TestCase(2024, 2, 29)]
     [TestCase(1, 1, 1)]
     [TestCase(9999, 12, 31)]
+    [SetCulture("en-US")]
     public void CanParseDate(int year, int month, int day)
     {
-        WithCulture("en-US", () => CommonHelper.ParseDate(year, month, day)).Should().Be(new DateTime(year, month, day));
+        CommonHelper.ParseDate(year, month, day).Should().Be(new DateTime(year, month, day));
     }
 
     [TestCase(null, 2, 29)]
@@ -332,29 +346,17 @@ public class CommonHelperTests
     [TestCase(2024, 1, 0)]
     [TestCase(0, 1, 1)]
     [TestCase(10000, 1, 1)]
+    [SetCulture("en-US")]
     public void ParseDateShouldReturnNullWhenAPartIsMissingOrInvalid(int? year, int? month, int? day)
     {
-        WithCulture("en-US", () => CommonHelper.ParseDate(year, month, day)).Should().BeNull();
+        CommonHelper.ParseDate(year, month, day).Should().BeNull();
     }
 
     [Test]
+    [SetCulture("th-TH")]
     public void CanParseDateWithCalendarOfCurrentCulture()
     {
-        WithCulture("th-TH", () => CommonHelper.ParseDate(2567, 2, 29)).Should().Be(new DateTime(2024, 2, 29));
-    }
-
-    private static T WithCulture<T>(string cultureName, Func<T> func)
-    {
-        var originalCulture = System.Globalization.CultureInfo.CurrentCulture;
-        try
-        {
-            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(cultureName);
-            return func();
-        }
-        finally
-        {
-            System.Globalization.CultureInfo.CurrentCulture = originalCulture;
-        }
+        CommonHelper.ParseDate(2567, 2, 29).Should().Be(new DateTime(2024, 2, 29));
     }
 
     private class PropertyTarget
@@ -364,5 +366,25 @@ public class CommonHelperTests
         public decimal Amount { get; set; }
 
         public string ReadOnlyText { get; } = string.Empty;
+    }
+}
+
+internal sealed class CultureScope : IDisposable
+{
+    private readonly System.Globalization.CultureInfo _previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+    private readonly System.Globalization.CultureInfo _previousUICulture = System.Globalization.CultureInfo.CurrentUICulture;
+
+    public CultureScope(string cultureName, bool includeUICulture = false)
+    {
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(cultureName);
+
+        if (includeUICulture)
+            System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo(cultureName);
+    }
+
+    public void Dispose()
+    {
+        System.Globalization.CultureInfo.CurrentCulture = _previousCulture;
+        System.Globalization.CultureInfo.CurrentUICulture = _previousUICulture;
     }
 }
