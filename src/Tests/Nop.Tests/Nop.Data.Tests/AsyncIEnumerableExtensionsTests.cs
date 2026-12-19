@@ -697,4 +697,55 @@ public class AsyncIEnumerableExtensionsTests
     {
         Assert.ThrowsAsync<ArgumentNullException>(() => new List<decimal> { 1m }.SumAwaitAsync(null).AsTask());
     }
+
+    private static async Task ConsumeAsync<T>(IAsyncEnumerable<T> source, string entryPoint, CancellationToken cancellationToken)
+    {
+        switch (entryPoint)
+        {
+            case "GetAsyncEnumerator":
+                {
+                    await using var enumerator = source.GetAsyncEnumerator(cancellationToken);
+
+                    while (await enumerator.MoveNextAsync())
+                        _ = enumerator.Current;
+
+                    break;
+                }
+            case "ToListAsync":
+                await source.ToListAsync(cancellationToken);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(entryPoint));
+        }
+    }
+
+    [TestCase("GetAsyncEnumerator")]
+    [TestCase("ToListAsync")]
+    public void SelectAwaitWithCancelledTokenPassedToEntryPointThrowsWithoutCallingSelector(string entryPoint)
+    {
+        var calls = 0;
+        var source = new List<int> { 2, 3, 1 }.SelectAwait(x =>
+        {
+            calls++;
+            return ValueTask.FromResult(x);
+        });
+
+        Assert.ThrowsAsync<OperationCanceledException>(() => ConsumeAsync(source, entryPoint, new CancellationToken(true)));
+        calls.Should().Be(0);
+    }
+
+    [TestCase("GetAsyncEnumerator")]
+    [TestCase("ToListAsync")]
+    public void WhereAwaitWithCancelledTokenPassedToEntryPointThrowsWithoutCallingPredicate(string entryPoint)
+    {
+        var calls = 0;
+        var source = new List<int> { 2, 3, 1 }.WhereAwait(_ =>
+        {
+            calls++;
+            return ValueTask.FromResult(true);
+        });
+
+        Assert.ThrowsAsync<OperationCanceledException>(() => ConsumeAsync(source, entryPoint, new CancellationToken(true)));
+        calls.Should().Be(0);
+    }
 }
