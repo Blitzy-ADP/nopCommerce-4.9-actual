@@ -2,20 +2,20 @@
 
 ## At a Glance
 
-1. **The migration is not complete.** After a cache reset or expiry, address and checkout pages can fail, persistently with Redis or SQL Server distributed caching; precompiled plugins that use the sorting helper also fail (see Forced code changes and Plugin-binary compatibility).
-2. **Other compatibility decisions remain.** SQL Server certificate pins and Windows Entra sign-in, third-party JSON input, failed-request logging, startup diagnostics and settings saves, Facebook sign-in, sorting behaviour, list-change detection and a SQLite-only test all have open halts (see Open Items), as does the increase in storefront and checkout server time (see Performance).
-3. **Five criteria are not met.** New warnings, the retained Npgsql version, a missing plugin dependency and the store name absent from the home-page title account for the shortfall (see Open Items).
-4. **Existing tests match; the database comparison does not fully match.** Measured column shapes, plugin sets, pages and selected catalog results agree; in fresh closing verification, random product-review counts differed on MySQL and PostgreSQL (see Test equivalence and Database providers).
-5. **Edge-case tests expose target-only breaks.** 11 of 1,788 fail only on the target, reproducing the sorting and list-change halts (see Test equivalence); a later case found an older newsletter-import defect (see Open Items).
-6. **The platform moved as specified, with only forced fixes.** The SDK, projects, both container bases, build helper and aligned package versions moved; the fixes address query translation, async sorting binding and SQLite test failures (see Platform and SDK, Packages and Forced code changes).
-7. **Runtime checks reached the installed store.** All 27 plugins installed and loaded; runtime view rendering was demonstrated with Swiper, and the container loaded ICU and displayed US-dollar prices (see Startup and Container).
-8. **The report records 136 issues that predate the migration; none was fixed.** Recovery links can appear in routine logs; to avoid exposing credentials and customer data in verbose logs, never enable Debug or Trace logging in production (see Open Items).
+1. **The migration is not complete.** Address and checkout pages can fail, and precompiled plugins that use the sorting helper fail (see Forced code changes and Plugin-binary compatibility).
+2. **Other compatibility halts await decisions.** They cover SQL Server certificate pins and Windows Entra sign-in, JSON input, outbound-failure logging, startup errors and settings saves, Facebook sign-in, sorting, list-change detection, a SQLite-only test and storefront capacity (see Open Items and Performance).
+3. **Five success criteria are not met:** warnings, the Npgsql pin, a plugin dependency and the home-page title (see Open Items).
+4. **Existing tests match; paired database installs match on the measured checks with one exception** (see Test equivalence and Database providers).
+5. **Edge-case tests confirm target-only breaks.** Their failures stay in the suite as evidence until the related halts are decided (see Test equivalence); a later case found an older newsletter-import defect (see Open Items).
+6. **The platform moved as specified, with only forced fixes** (see Platform and SDK, Packages and Forced code changes).
+7. **The installed store ran with all 27 plugins on the host and in the container** (see Startup and Container).
+8. **The report records 143 issues that predate the migration; none was fixed.** The most urgent concern log exposure and security controls (see Open Items).
 
 Scope covered: platform and forced changes, tests, and build, publish, startup, provider, container and plugin compatibility checks.
 
 Scope excluded: nopCommerce version, schema and migrations, upgrade scripts, plugin metadata, hosting files, new language or framework features, the package-audit suppression and FluentAssertions 8.
 
-Open gaps: compatibility halts, five unmet criteria and unverified coverage are listed in Open Items.
+Open gaps: compatibility halts, unmet criteria and unverified coverage are listed in Open Items.
 
 24 of 24 items covered [E1].
 
@@ -36,7 +36,7 @@ The work targets the platform only: nopCommerce stays at 4.90, with no schema or
 | SDK pin | 1 | Moved to the 10.0 line; roll-forward unchanged [E4]. |
 | Container base images | 2 | Moved to the 10.0 Alpine line [E4]. |
 | Rebuilt plugin-pruning helper | 1 | Ran successfully in the recorded solution builds [E5]. |
-| Byte-checked text files | 65 | Byte-exact outside the planned edits; line endings, byte-order marks and final newlines preserved. No whitespace-only edits or renames [E6]. |
+| Byte-checked text files | 65 and 25 | Original run: 65 manifest-edited files byte-exact outside the planned edits. Refine: 25 updated test files keep their original bytes apart from added lines. Line endings, byte-order marks and final newlines preserved; no whitespace-only edits or renames [E6]. |
 | Change ledger | 100 files | Records the scope reason for every changed file [E24]. |
 
 ### Packages
@@ -61,13 +61,13 @@ The newer SQL Server driver enforces configured certificate pins on managed conn
 | The framework now ships async LINQ, and System.Linq.Async's sorting methods no longer bind at runtime | 14 tests fail across country and state lists, address forms and checkout | Three calls use framework sorting |
 | Microsoft.Data.Sqlite 10 ships a stricter SQLite engine | 2 tests fail in the test-only data provider | Two test queries use accepted string literals for sequence lookups |
 
-After a cache reset or routine expiry, state lists, address forms and checkout can fail on the target even in an English-only store. With in-process caching, retries recover and restarts failed only with a second store language; with Redis or SQL Server distributed caching, affected requests keep failing. Edge-case tests reproduce it; no .NET 10 update contains the upstream fix [E25].
+In runtime checks, after a cache reset or routine expiry, state lists, address forms and checkout failed on the target even in an English-only store. With in-process caching, retries recover and restarts failed only with a second store language; with Redis or SQL Server distributed caching, affected requests keep failing. New service-level tests reproduce the underlying sorting defect; no .NET 10 update contains the upstream fix [E25].
 
-The characterisation test passes on the baseline, fails before the wrapper fix and passes in the final runs; further cases confirm sort-key use and reproduce two sorting halts [E11][E12].
+The characterisation test fails before the wrapper fix; further cases confirm sort-key use and reproduce the missing-key and cancellation halts [E11][E12].
 
 ### Test equivalence
 
-Three baseline runs agreed on all 1,060 cases: 1,052 passed and 8 were skipped for documented reasons. Three final target runs kept every outcome and skip reason and added one passing test. Three later runs with 1,788 edge-case tests kept those outcomes; all pass on the baseline, and the 11 failing on the target reproduce halts [E13].
+Three baseline runs agreed on all 1,060 cases: 1,052 passed and 8 were skipped for documented reasons. Three final target runs decide equivalence: they kept every outcome and skip reason and added the characterisation test, which passes on both runtimes. With 1,788 edge-case tests added, three matched target runs kept those outcomes after one run hit a known pre-existing intermittent failure and was repeated; all edge-case tests pass on the baseline, and the 11 failing on the target reproduce halts [E13].
 
 ### Build warnings
 
@@ -75,7 +75,7 @@ Both SDKs built the solution with zero errors. In the remediation run's full-lin
 
 ### Publish and plugins
 
-The Release publish keeps workstation, non-concurrent garbage collection. The host and all 27 plugin folders target .NET 10, and pruning left no duplicate host assemblies. All five copy-local plugins lack a required cryptography assembly in their folders; ASP.NET Core supplies it at runtime, which does not meet the publish criterion [E15].
+The Release publish keeps workstation, non-concurrent garbage collection. The host and all 27 plugin folders target .NET 10, and pruning left no duplicate host assemblies. All five copy-local plugins lack a required cryptography assembly in their folders; ASP.NET Core supplies it at runtime [E15].
 
 ### Plugin-binary compatibility
 
@@ -87,9 +87,9 @@ On SQL Server, MySQL and PostgreSQL, the paired installs matched on measured col
 
 ### Startup
 
-On SQL Server the web installer completed and the host restarted. The category page, anonymous admin redirect, signed-in dashboard and warnings page met their checks; the valid installation logged no plugin load warnings or error-level events. The Swiper storefront and admin views compiled at runtime. The home-page title shows the default and home-page titles, not the installed store name, so criterion 5 is not met [E18].
+On SQL Server the web installer completed and the host restarted. The category page, anonymous admin redirect, signed-in dashboard and warnings page met their checks; the valid installation logged no plugin load warnings or error-level events. The Swiper storefront and admin views compiled at runtime. The home-page title shows the default and home-page titles, not the installed store name [E18].
 
-Failed outbound HTTP requests now add routine log entries, and the top-level startup error for an invalid setting now repeats the rejected value, so logs that keep only that message now receive it (see Open Items) [E27].
+Failed outbound HTTP requests now add routine log entries, and the top-level startup error for an invalid setting now repeats the rejected value, so logs that keep only that message now receive it. Admin saves would change the stored format of unset settings (see Open Items) [E27].
 
 ### Container
 
@@ -103,25 +103,26 @@ Storefront pages and checkout steps need about 15–37% more server processing, 
 
 | Gap | Resolution or next step |
 | --- | --- |
-| Halt: directory sorting on cache misses, reproduced by tests [E25][E13] | Authorise the two-service fix, wait for a .NET 10 servicing release with the upstream fix and re-verify, or keep affected stores, including distributed-cache web farms, on the baseline [E30]. |
+| Halt: directory sorting on cache misses [E25] | Authorise the two-service fix, wait for a .NET 10 servicing release with the upstream fix and re-verify, or keep affected stores, including distributed-cache web farms, on the baseline [E30]. |
 | Halt: precompiled plugin binary compatibility [E16] | Accept recompilation of affected third-party plugins, authorise a compatibility change outside this plan, or keep those deployments on the baseline [E30]. |
 | Halt: storefront capacity and response times [E32] | Authorise a runtime switch or code change, wait for a servicing fix and re-verify, accept the extra server cost, or stay on the baseline [E30]. |
-| Sorting halts: missing keys no longer fail immediately, prior cancellation can be ignored, and allocations rose; tests reproduce the first two [E12][E13] | Seek approval to restore immediate rejection, honour cancellation before sorting, and reduce and remeasure allocations. |
-| Halt: async helpers miss list changes during reads [E33][E13] | Authorise a fix, wait for servicing and re-verify, or stay on the baseline [E30]. |
+| Halt: sorting no longer rejects a missing sort key immediately [E12] | Authorise restoring immediate rejection, accept the change, or keep affected deployments on the baseline [E30]. |
+| Halt: sorting proceeds after a request is already cancelled [E12] | Authorise honouring cancellation before sorting, accept the change, or keep affected deployments on the baseline [E30]. |
+| Halt: sorting allocates roughly twice the memory [E12] | Authorise allocation-equivalent sorting and remeasure, accept the extra memory, or keep affected deployments on the baseline [E30]. |
+| Halt: async helpers miss list changes during reads [E33] | Authorise a fix, wait for servicing and re-verify, or stay on the baseline [E30]. |
 | Halt: SQL Server certificate pin enforcement [E26] | Verify configured database and cache pins match the server certificate and are readable. Correct stale pins without weakening validation; verify Windows deployments using managed connections separately. |
 | Halt: Windows interactive Entra broker [E26] | Choose the authentication mode and verify sign-in on a representative Windows host under the deployed account and policies. |
 | Unverified: SQL Server Entra database/cache sign-in (managed identity, default, service principal, password, integrated) after identity updates [E26] | Verify configured modes on representative Azure deployments pre-rollout. |
 | Halt: Newtonsoft JSON input at the error limit [E27] | Accept the security fix, authorise a compatibility change outside this plan, or keep affected deployments on the baseline [E30]. |
 | Halt: outbound failure logging changed [E27] | Accept the new logs, authorise a filter that also removes request-start and request-end records, or keep affected deployments on the baseline [E30]. |
-| Halt: the original characterisation test needs SQLite; database-independent cases detect an ignored key [E11] | Decide whether to authorise moving it to their fixture. |
+| Halt: the original characterisation test still needs a SQLite database [E11] | Decide whether to authorise moving it to the database-independent wrapper fixture. |
 | Baseline option caveat: support has ended and a high-severity denial-of-service vulnerability remains unpatched [E30] | Weigh this risk before choosing any keep-on-baseline option. |
-| Ordering scan: 16 delivered hits, not three [E10] | Authorised tests account for the 13 extra. |
-| Criterion 2 not met: new warning categories [E14] | Separate clean-up; changing action-context use affects public constructors. |
+| Criterion 2 not met: new warning categories [E14] | Schedule a separate warning clean-up. |
 | Criterion 3 not met: retained Npgsql pin [E8] | Evaluate the untested Npgsql 10 separately. |
-| Halt: criterion 4 not met; five copy-local plugin folders lack a required assembly [E15] | Authorise a packaging change and recheck all five, or leave criterion 4 not met. |
-| Criteria 5 and 6 not met: the home-page title lacks the installed store name [E18][E19] | Decide whether to accept the criteria as not met; no title change is in scope. |
+| Halt: criterion 4 not met for copy-local plugin dependencies [E15] | Authorise a packaging change and recheck the five plugins, or leave criterion 4 not met. |
+| Criteria 5 and 6 not met: home-page title [E18][E19] | Decide whether to accept the criteria as not met; no title change is in scope. |
 | Provider comparison not identical [E17][E21] | Record the review-count difference as pre-existing; any future identical-count check needs a controlled dataset. |
-| Halt: the top-level startup error now repeats rejected values and admin saves would change the format of unset settings [E27] | Decide whether to proceed with both differences, authorise compatibility work and verify a settings save, or keep affected deployments on the baseline [E30]. |
+| Halt: startup error text and the stored format of unset settings [E27] | Decide whether to proceed with both differences, authorise compatibility work and verify a settings save, or keep affected deployments on the baseline [E30]. |
 | Unverified: third-party source contracts not exercised by bundled plugins [E16] | Build representative third-party plugins against the migrated host. |
 | Unverified: metadata outside the compared signatures [E16] | Extend the metadata comparison to the omitted categories. |
 | Unverified: upgrades of older databases, indexes, constraints, defaults and unexercised queries [E17] | Test a 4.80 upgrade; compare full schemas and representative queries on all three providers. |
@@ -139,7 +140,8 @@ Storefront pages and checkout steps need about 15–37% more server processing, 
 | Pruning helper can treat build paths as shell input and delete files outside plugin folders [E21] | Use trusted build paths; fix argument handling and confine deletion in separate hardening. |
 | Logs can hold recovery links and attempted login emails; Debug and Trace logs can expose credentials and customer data [E29] | Never enable Debug or Trace logging in production; restrict log access and review retention separately. |
 | 11 pre-existing input-handling vulnerabilities and 33 security-control weaknesses, including vendor-plantable stored script injection, full card data on the admin order page, and sessions that survive sign-out [E29] | Track in a separate security task; restrict vendor and admin access and enable lockout meanwhile. |
-| 6 container, 8 package, 8 build and test, 7 database, 6 Compose and installer, 7 helper, 7 admin, 10 storefront and 3 documentation items predate this migration [E21] | Record only for this migration; track separate hardening, dependency, reliability and documentation work. |
+| 6 container, 8 package, 10 build/test, 7 database, 6 Compose/installer, 7 helper, 7 admin, 10 storefront and 3 documentation items predate this migration, including a distributed-cache race that reuses stale or failed results [E21] | Record only for this migration; track separate hardening, dependency, reliability and documentation work. |
+| 5 library defects predate this migration: card validator accepts non-ASCII decimal digits; assembly lookup by simple name is nondeterministic; long subscriber emails are silently truncated; equivalent Unicode names get different slugs; a negative distributed cache time throws [E21] | Record only for this migration; fix in separate hardening and reliability work. |
 | Pre-existing load defects: lost cart quantities, duplicate lines; abandoned exports keep running; geo database opens per lookup; mislabelled XML encoding; memory-heavy exports; uncapped home-page product list [E21] | Track reliability and performance fixes. |
 | 26 pre-existing integration, mail, cache, scheduling and plugin defects; a Redis outage stops hosts using Redis synchronized-memory caching [E29] | Track separately from the platform upgrade; supervise hosts and restart them on exit. |
 | Cart updates fail (404) for clients accepting only uncompressed responses [E21] | Test API and proxy clients that disable compression. |
@@ -149,17 +151,17 @@ Storefront pages and checkout steps need about 15–37% more server processing, 
 
 ## Evidence Appendix
 
-Raw evidence (logs, TRX files, publish and install directories, response bodies, probe projects) was written to an evidence directory `E` outside the repository; each entry below holds the claim, the decisive values and the source location. Rows and entries labelled "remediation run" were measured after R7 on commit `1008bcdec3501e8930777892bcce4898bd986110`, with raw output in a second evidence directory `X` outside the repository. Later commits change only this report, the project guide and test files, so those measurements apply to the delivered production code; they do not replace an R7 verdict source unless the entry says so. Rows and entries labelled "refine run" were measured on commit `8fe5820a3d7c7d83465a7a5ddf703e9c0fc28cf1`, after the edge-case tests a human review requested were added, with raw output in a third evidence directory `Y` outside the repository; later commits change only this report and the project guide. Rows and entries labelled "fresh closing verification" record measurements from closing checks on fresh builds and installations of the delivered code after R7 and the remediation run; they sit beside, and never replace, the R7 or remediation-run values they update. Generated passwords, connection strings and cookies are redacted throughout. `BASE` is commit `641e9ab7a5cd85f715e3cb6c29ddb44c0b473c88` and is not a Git ref: runnable commands below assume `BASE=641e9ab7a5cd85f715e3cb6c29ddb44c0b473c88` is set in the shell and use `"$BASE"`. The delivered tree is `BASE` plus the commits of this migration, this report, the project guide and the edge-case tests.
+Raw evidence (logs, TRX files, publish and install directories, response bodies, probe projects) was written to an evidence directory `E` outside the repository; each entry below holds the claim, the decisive values and the source location. Rows and entries labelled "remediation run" were measured after R7 on commit `1008bcdec3501e8930777892bcce4898bd986110`, with raw output in a second evidence directory `X` outside the repository. Later commits change only this report, the project guide and test files, so those measurements apply to the delivered production code; they do not replace an R7 verdict source unless the entry says so. Rows and entries labelled "refine run" were measured on commit `8fe5820a3d7c7d83465a7a5ddf703e9c0fc28cf1`, after the edge-case tests a human review requested were added, with raw output in a third evidence directory `Y` outside the repository; later commits change only this report and the project guide. The files in `Y` cannot be retrieved from the delivered repository, so a refine-run claim that rests only on them is historical and unverified. This covers every `Y` citation in E10, E11, E12, E13, E14, E24, E25 and E33; E11, E12, E13 and E25 also cite the paired-run record. Rows and entries labelled "paired-run record" were measured on commit `bca17731401448bddde9a1037d74c958c2dc0f04`, whose `src/` tree, test sources included, equals that of `8fe5820a3d7c7d83465a7a5ddf703e9c0fc28cf1`, with raw output in a fourth evidence directory `Z` outside the repository; E13 holds the decisive values, so they can be checked without `Z`. Rows and entries labelled "fresh closing verification" record measurements from closing checks on fresh builds and installations of the delivered code after R7 and the remediation run; they sit beside, and never replace, the R7 or remediation-run values they update. Generated passwords, connection strings and cookies are redacted throughout. `BASE` is commit `641e9ab7a5cd85f715e3cb6c29ddb44c0b473c88` and is not a Git ref: runnable commands below assume `BASE=641e9ab7a5cd85f715e3cb6c29ddb44c0b473c88` is set in the shell and use `"$BASE"`. The delivered tree is `BASE` plus the commits of this migration, this report, the project guide and the edge-case tests.
 
 ### E1 Coverage matrix and verdicts
 
-Claim: all 24 coverage items carry a verdict with evidence; 2 of the 7 success criteria are met as the prompt words them. Source: R7 and the entries cited per row; separately labelled remediation-run and fresh closing verification measurements supply the SC4 dependency check, the closing SC5, SC6 and B2 results, and the halts in E25–E27 and E32; the refine run supplies the edge-case results (E13) and the list-change halt (E33).
+Claim: all 24 coverage items carry a verdict with evidence; 2 of the 7 success criteria are met as the prompt words them. Source: R7 and the entries cited per row; separately labelled remediation-run and fresh closing verification measurements supply the SC4 dependency check, the closing SC5, SC6 and B2 results, and the halts in E25–E27 and E32; the refine run and the paired-run record supply the edge-case results (E13), and the refine run the list-change halt (E33).
 
 | Item | Verdict | Evidence |
 | --- | --- | --- |
-| SC1 Test equivalence | Met: every R1 key keeps its outcome and skip reason in R7 and in the refine run; the 11 failing edge-case keys reproduce halts and do not decide SC1 (E3) | E13, E3 |
+| SC1 Test equivalence | Met: R7's three 1,061-key runs keep every R1 outcome and skip reason, and the characterisation test passes. The paired-run record adds three matched extended runs after one diagnosed repeat; its 11 failing edge-case keys reproduce halts (E3) | E13, E3 |
 | SC2 Build: 2a zero errors; 2b no new warning categories | Not met: 2a met, 2b not met (five new categories) | E14 |
-| SC3 Leftover references: 3a every match justified; 3b no 9.0.x framework or package reference | Not met: 3a met, 3b not met (Npgsql 9.0.3) | E22, E8 |
+| SC3 Leftover references: 3a every match individually justified; 3b no 9.0.x framework or package reference | Not met: 3a met, because each exact-token match outside the report (3, all in the project guide) has its own justification and the report's own matches are counted by section; 3b not met (Npgsql 9.0.3) | E22, E8 |
 | SC4 Publish | Not met (halt): all five copy-local plugins lack the required Pkcs runtime DLL in their publish folders. Shared-framework availability does not satisfy the physical dependency requirement. | E15 |
 | SC5 End-to-end startup | Not met: the home-page title lacks the installed store's name. Installation, restart, plugin, admin, warnings and other page checks passed. | E18, E3 |
 | SC6 Container | Not met: the home-page title lacks the installed store's name. Closing build, base provenance, library, install and runtime checks passed. | E19 |
@@ -227,11 +229,17 @@ Claim: these departures from the plan's run procedure and these plan-level confl
 | Scope rule versus AAP | Where the AAP fixes exact bytes of the sorting-helper line, the AAP governs over the scope rule's error-handling preservation; the resulting difference is recorded as a halt. | AAP §§0.5.1 and 0.10.1 (forced line and allow-list); E12 (observed error-handling change). |
 | Rule 1 performance preservation versus AAP | Rule 1 requires preserved performance. The closed allow-list excludes the runtime switch and code remedy, so the AAP governs: record the regression as a halt and apply neither remedy. | Rule 1 MUST 1 and 7; AAP §§0.10.1–0.10.2; E32. |
 | Rule 2 and the prompt's per-item listings | The body names packages, gives counts and states each finding once. Per-item paths, lines and outputs belong in the tagged appendix. This satisfies both Rule 2 and the prompt's listing requirement. | AAP §0.9.2 (Conflict); E7 (package changes), E22 (leftover references) and E24 (change ledger). |
-| Edge-case tests versus the single added test | A human review asked for more edge-case tests. That request governs over the plan's one added test and its rule against tests for unfixed differences: 653 test methods and test-only helpers were added inside the test project. | Human refine directive D1 against AAP §§0.2.1, 0.5.1, 0.8.5 and 0.10.1; E13, E24. |
+| Edge-case tests versus the single added test | A human review asked for more edge-case tests. That request governs over the plan's one added test and its rule against tests for unfixed differences: 654 test methods and test-only helpers were added inside the test project. | Human refine directive D1 against AAP §§0.2.1, 0.5.1, 0.8.5 and 0.10.1; E13, E24. |
 | Changed set and test-source allow-list | The directive governs over the closed changed set and the test-source allow-list: 8 new and 25 changed test files join the changed set. Production, project, configuration, migration and plugin metadata files stay unchanged. | Directive D1 against AAP §§0.1.1, 0.2.2, 0.8.4 and 0.10.1; E24. |
-| SC1 key set | The directive governs over the exact key-set clause: the key set is the R1 keys, the characterisation test and the edge-case keys. Every R1 key keeping its outcome and skip reason, unique keys and test-source integrity still decide SC1. | Directive D1 against AAP §§0.8.3 (row 1) and 0.8.4; E13. |
+| SC1 key set | The directive governs over the exact key-set clause: the key set is the R1 keys, `CanOrderByDescendingAwait` and the edge-case keys, every key unique with its arguments. | Directive D1 against AAP §§0.8.3 (row 1) and 0.8.4; E13. |
+| SC1 gate: original keys and test source | Every R1 key keeps its R1 outcome and skip reason; `CanOrderByDescendingAwait` passes; no original test is removed or changed, no assertion line is removed or changed, and no `[Ignore]`, `[Explicit]`, `Assert.Ignore` or `Assert.Inconclusive` is added. | Directive D1; AAP §0.8.4 (acceptance and test-source integrity); E13. |
+| SC1 gate: edge-case keys | Each edge-case key passes on both runtimes or is a deterministic paired halt reproduction (Edge-case classification rows). | Directive D1; AAP §0.10.2; E13. |
+| SC1 and the halt reproductions | The halt reproductions (Edge-case classification: results) fail on .NET 10 by design, so each full-suite target run exits 1 and is not a green run. SC1 judges original-key equivalence under the conditions above, not the full-suite exit code. | E12, E13, E25, E33. |
 | Rule 1 and requested tests | The directive governs over Rule 1's ban on unrequested tests and its three scope categories: edge-case test files carry their own ledger category. Rule 1's other obligations, including no production change and recording defects without fixing them, still hold. | Directive D1 against Rule 1 MUST NOT and VALIDATION; E24. |
-| Edge-case tests that fail | Each new key ran on both sides. Keys passing only on the baseline stay unchanged, failing as halt reproductions; keys failing on both would be removed and recorded as pre-existing. None failed on both or varied; none was skipped. | Directive D1; AAP §0.10.2; Rule 1 MUST 6; E12, E13, E25, E33. |
+| Edge-case classification: runs | Each new key runs in paired runs on .NET 9 (`BASE` with the refine's test files) and .NET 10 (`HEAD`); a key failing on either side is repeated to three runs per runtime. No key is skipped or ignored. | Directive D1; AAP §§0.8.4 and 0.10.2. |
+| Edge-case classification: pass and halt | Passing on both: kept. Passing 3 of 3 on .NET 9 and failing 3 of 3 on .NET 10 the same way: a halt reproduction, kept unchanged with its baseline assertion and tied to a halt record. | Directive D1; AAP §0.10.2 (no test edited, skipped or ignored); E12, E25, E33. |
+| Edge-case classification: defects and flaky keys | Failing on both: a pre-existing defect, removed and recorded in E21 and Open Items, never fixed in production code. Varying between runs: made deterministic, or removed and recorded. | Directive D1; AAP §0.8.4 (discrepancy diagnosis); Rule 1 MUST 6. |
+| Edge-case classification: results | 11 halt reproductions; no defect or flaky key among those measured (E13). A later defect key was removed and recorded as Admin 7; the refine's code review and QA found six more, in E21 (Build and test 9; Libraries 1–5). | E12, E13, E21, E25, E33. |
 
 ### E4 Platform edits
 
@@ -294,14 +302,34 @@ The R1 and R7 records show 28 successful `NopClear` executions per solution buil
 
 ### E6 Byte fidelity
 
-Claim: every edited text file equals its `BASE` bytes with only the allow-listed entries applied. Source: `E/d4-pre.txt`, `E/d4-post.txt`, `E/eol-check.txt`; script applying each manifest entry to a pristine export of `BASE` and comparing with `cmp` semantics.
+Claim: in the original run (historical), every text file of the 65-file edit manifest equalled its `BASE` bytes with only the allow-listed entries applied; the refine's test-file changes are inserted lines only, with encoding unchanged. Source, original-run check: `E/d4-pre.txt`, `E/d4-post.txt`, `E/eol-check.txt`; script applying each manifest entry to a pristine export of `BASE` and comparing with `cmp` semantics. It predates the edge-case tests and does not cover them.
 
-| Check | Result |
+| Original-run check (historical) | Result |
 | --- | --- |
 | Edited text files compared byte for byte | 65 of 65 identical to `BASE` plus manifest; 0 mismatched; 0 changed files outside the manifest |
 | Line-ending class (index and working tree), byte-order mark, final newline | Unchanged in all 66 changed files, including the binary helper |
 | `git ls-files --eol` | 31 files `i/lf w/crlf attr/text eol=crlf`, 8 `i/crlf w/crlf`, 26 `i/lf w/lf`, 1 binary; each file's classes equal its classes at `BASE` |
 | Whitespace-only or rename-only diffs | None: every hunk changes a token or inserts an allow-listed line |
+
+Source, refine byte check (this pass, committed blobs, anchor `6220929426caee28ce3b5dc841a7f395dc2e053c` against `bca17731401448bddde9a1037d74c958c2dc0f04`, the test tree the paired-run record measured; `HEAD` below stands for that commit): a script run from the repository root with these commands per file, and two negative controls.
+
+```sh
+git diff --name-status 6220929426 HEAD; git diff --numstat 6220929426 HEAD -- src/Tests
+git diff -U0 6220929426 HEAD -- "$f"     # every hunk header must read -N,0 (insertion only)
+git cat-file blob HEAD:"$f"              # delete the inserted lines, then compare byte for byte with:
+git cat-file blob 6220929426:"$f"        # also BOM, CRLF and bare-LF counts, last byte
+GIT_INDEX_FILE="$tmp" git read-tree "$rev"; GIT_INDEX_FILE="$tmp" git ls-files --eol -- "$f"
+git archive "$rev" -- "$f"               # line endings of the exported (checkout) bytes
+```
+
+| Refine byte check (this pass) | Files | Result |
+| --- | ---: | --- |
+| Updated test fixtures: inserted lines only | 25 | 6,931 lines added, 0 removed; every hunk is an insertion; deleting the inserted lines reproduces the anchor blob byte for byte in 25 of 25. Exceptions: none |
+| Updated test fixtures: BOM and line endings | 25 | BOM in all 25 at both commits; LF only, 0 CRLF, in the blobs and exports of both commits; `git ls-files --eol` `i/lf attr/text=auto` at both commits |
+| Updated test fixtures: final newline | 25 | Unchanged: absent in 23 at both commits; present in 2 (`RedisSynchronizedMemoryCacheTests`, `CountryModelFactoryTests`) at both commits |
+| Added test fixtures (no prior bytes; state at `HEAD`) | 8 | 3,900 lines; each has a BOM, LF only (0 CRLF), no final newline and `i/lf attr/text=auto` |
+| Documents: this report and the project guide | 2 | Edits authorised by human refine directive D1 (E24), outside the byte check; no BOM, LF only and a final newline at both commits |
+| Negative controls | 2 | A token-changed file (`SqLiteNopDataProvider.cs`, `BASE` to `HEAD`) fails the insertion check; a one-byte change to an anchor blob fails the byte comparison |
 
 ### E7 Package changes (SC7)
 
@@ -575,7 +603,7 @@ Claim: `CanOrderByDescendingAwait` in `src/Tests/Nop.Tests/Nop.Data.Tests/Entity
 | R6 | Verification | Not run separately; see E3 for the checks recorded only in R7. |
 | R7 | Delivered checkout | Passed in each of `E/tests/r7-1.trx`, `E/tests/r7-2.trx` and `E/tests/r7-3.trx`. |
 | R5 check (remediation run; after R7) | Fresh `git archive HEAD` tree of the delivered snapshot; SDK 10.0.405 and testhost 10.0.16 (E2) | Exit 0; only `CanOrderByDescendingAwait` ran: 1 passed, 0 failed (`X/w/G3/tests/r5-rem.trx`, `X/w/G3/r5-console.log`). |
-| Refine run | Delivered checkout with the edge-case tests, SDK 10.0.405 and testhost 10.0.16; `BASE` with the same test files, SDK 9.0.321 and testhost 9.0.23 (E13) | Passed in each of `Y/tests/refine-1.trx`, `refine-2.trx` and `refine-3.trx`, and in `Y/btests/base-paired-1.trx`. |
+| Refine run, paired-run record | Archive of the delivered commit with the edge-case tests, SDK 10.0.405 and testhost 10.0.16; `BASE` with the same test files, SDK 9.0.321 and testhost 9.0.23 (the E13 paired-run record) | Passed in each of `Z/tests/target-1.trx`, `target-2.trx` and `target-3.trx`, and `Z/tests/base-1.trx`, `base-2.trx` and `base-3.trx`. The historical refine run reported passes in `Y/tests/refine-{1,2,3}.trx` and `Y/btests/base-paired-1.trx` (unverified). |
 
 The R5 remediation run used this invocation from the archive root (`X/w/G3/r5-command.txt`):
 
@@ -603,7 +631,7 @@ Refine run: the edge-case tests added two database-independent fixtures for the 
 
 **Mutation coverage gap.** The identity-key assertion detects the observed binding failure but cannot show that the wrapper uses the key. On `{ 2, 3, 1 }`, both the delivered wrapper and a selector-ignoring natural descending sort produced `3,2,1`. With a negated key, the wrapper produced `1,2,3` and the mutant still produced `3,2,1` (remediation run: `X/w/G3/mutation/Program.cs`, `X/w/G3/mutation.log`). The prescribed test is unchanged; a supplemental case with a key that changes the order would need authorization.
 
-Refine run: the authorised edge-case tests close this gap. `AsyncIEnumerableExtensionsOrderingTests.CanOrderByDescendingAwaitByKeyThatChangesOrder` (`src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensionsOrderingTests.cs:33-40`) sorts `{ 2, 3, 1 }` descending by a negated key and expects `1,2,3`, which the selector-ignoring mutant does not produce. It passed in all three refine-run target runs and on `BASE` (`Y/tests/refine-{1,2,3}.trx`, `Y/btests/base-paired-1.trx`).
+Refine run: the authorised edge-case tests close this gap. `AsyncIEnumerableExtensionsOrderingTests.CanOrderByDescendingAwaitByKeyThatChangesOrder` (`src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensionsOrderingTests.cs:33-40`) sorts `{ 2, 3, 1 }` descending by a negated key and expects `1,2,3`, which the selector-ignoring mutant does not produce. It passed in all three target runs and all three `BASE` runs of the E13 paired-run record (`Z/tests/target-{1,2,3}.trx`, `Z/tests/base-{1,2,3}.trx`); the historical refine run reported passes in `Y/tests/refine-{1,2,3}.trx` and `Y/btests/base-paired-1.trx` (unverified).
 
 ### E12 Async sorting contracts (halt)
 
@@ -648,7 +676,7 @@ Ix.NET [`ToListAsync`](https://github.com/dotnet/reactive/blob/ixnet-v6.0.3/Ix.N
 | Honour pre-cancellation before source or key work | Check the token before enumerating or computing keys; keep the public selector delegate unchanged |
 | Preserve allocation characteristics for the wrapper and directory sorts | Restore allocation-equivalent materialisation; compare both versions on the same large tag population before accepting the remedy |
 
-**Reproducing tests (refine run).** Five edge-case tests in `src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensionsOrderingTests.cs` assert the baseline contract. Each failed in all three target runs and passed in all three `BASE` runs (`Y/tests/refine-{1,2,3}.trx`; `Y/btests/base-paired-1.trx`, `base-hfix-2.trx`, `base-hfix-3.trx`). The numeric argument is the source length.
+**Reproducing tests (paired-run record).** Five edge-case tests in `src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensionsOrderingTests.cs` assert the baseline contract. Each failed in all three target runs and passed in all three `BASE` runs of the E13 paired-run record (`Z/tests/target-{1,2,3}.trx`, `Z/tests/base-{1,2,3}.trx`); the historical refine run reported the same (`Y/tests/refine-{1,2,3}.trx`; `Y/btests/base-paired-1.trx`, `base-hfix-2.trx`, `base-hfix-3.trx`; unverified). The numeric argument is the source length.
 
 | Test key | Target 10.0.16 message | `BASE` 9.0.23 |
 | --- | --- | --- |
@@ -664,7 +692,7 @@ Disposition (AAP §0.10.2): the old package cannot be retained because it fails 
 
 ### E13 Test equivalence (SC1)
 
-Claim: the three final target runs reproduce the baseline outcome of every case and add only the passing new test. Three refine-run target runs keep every one of those outcomes and add 1,788 edge-case keys; all pass on `BASE`, and the 11 that fail on the target reproduce halts. Source: `E/tests/r1-{1,2,3}.trx`, `E/tests/r7-{1,2,3}.trx`; refine run `Y/tests/refine-{1,2,3}.trx`, `Y/rtests/prerefine-1.trx`, `Y/btests/base-paired-1.trx`, `Y/btests/base-hfix-{2,3}.trx`; key = `TestMethod/@className` plus `UnitTestResult/@testName` (arguments included).
+Claim: the three final target runs reproduce the baseline outcome of every case and add only the passing new test. With the edge-case tests, the paired-run record's target runs add 1,788 edge-case keys. One run, `target-3`, hit the pre-existing intermittent failure of E21 Build and test (9 of 10), whose mechanism reproduces on `BASE`, so the target run was repeated once under the plan's diagnosis rule; the matched runs `target-1`, `target-2` and `target-4` keep every earlier key's outcome and skip reason. Every edge-case key passes in all three `BASE` runs, and the 11 that fail in all four target runs reproduce halts E12, E25 and E33. Source: `E/tests/r1-{1,2,3}.trx`, `E/tests/r7-{1,2,3}.trx`; paired-run record `Z/tests/target-{1,2,3,4}.trx`, `Z/tests/base-{1,2,3}.trx`, `Z/tests/prerefine-1.trx`, `Z/compare.txt` and `Z/compare-matched.txt`; historical refine run (unverified) `Y/tests/refine-{1,2,3}.trx`, `Y/rtests/prerefine-1.trx`, `Y/btests/base-paired-1.trx`, `Y/btests/base-hfix-{2,3}.trx`; key = `TestMethod/@className` plus `UnitTestResult/@testName` (arguments included).
 
 Prescribed-invocation compliance for R1 and R7: unverified. The historical record names three TRX results per stage and testhost diagnostics (`E/diag-*.host*.txt`, E2), but the original command records are unavailable to this pass. The filenames do not establish the command or its arguments.
 
@@ -676,73 +704,132 @@ dotnet test src/Tests/Nop.Tests -nodeReuse:false --logger "trx;LogFileName=t10-1
 
 The invocation adds `-nodeReuse:false` to the prescribed test command and uses remediation-specific evidence names. Exit 0 (`X/out-t10/steps.txt`); `X/tests/t10-1.trx` records 1,061 cases, 1,053 passed (including the characterisation test), 8 not executed and 0 failed. `X/tests/diag-t10-1.host.*.txt` records testhost runtime `Microsoft.NETCore.App/10.0.16`. This run provides corroboration only; it does not replace R7 as the SC1 verdict source.
 
-The refine run used this invocation from the repository root on commit `8fe5820a3d7c7d83465a7a5ddf703e9c0fc28cf1`, for n = 1, 2 and 3, after a Release solution build with 0 errors and 54 warnings (`Y/build.log`, `Y/warnings.log`; E14):
+Historical refine run (unverified: it rests only on files in `Y`). Its three target runs, n = 1, 2 and 3, ran on commit `8fe5820a3d7c7d83465a7a5ddf703e9c0fc28cf1` after a Release solution build with 0 errors and 54 warnings (`Y/build.log`, `Y/warnings.log`; E14). Its record gives the test command in this schematic form:
 
 ```sh
 dotnet test src/Tests/Nop.Tests -nodeReuse:false --logger "trx;LogFileName=refine-$n.trx" --logger "console;verbosity=normal" --results-directory Y/tests --diag Y/tests/diag-$n.txt
 ```
 
-Each run exited 1 because of the 11 failing edge-case keys (`Y/test-exits.txt`); `Y/tests/diag-*.host.*.txt` records testhost `Microsoft.NETCore.App/10.0.16`. The same invocation ran once in `git archive 6220929426caee28ce3b5dc841a7f395dc2e053c` (the tree before the edge-case tests; SDK 10.0.405, exit 0, `Y/rtests/prerefine-1.trx`). It also ran once in `git archive "$BASE"` with the 33 changed test files copied in (SDK 9.0.321, testhost 9.0.23, exit 0, `Y/btests/base-paired-1.trx`), and twice more there for the four fixtures with failing target keys (`Y/btests/base-hfix-{2,3}.trx`). `Y/compare.py` compared the keys (`Y/compare.txt`).
+The block is schematic, not the literal invocation: run from the repository root, its relative `Y/` paths resolve inside the checkout. The pre-refine and `BASE` runs used other result names and directories (`Y/rtests/prerefine-1.trx`, `Y/btests/base-paired-1.trx`, `Y/btests/base-hfix-{2,3}.trx`), and two of the `BASE` runs used a filter on four fixtures; those arguments were not recorded. Each target run exited 1 because of the 11 failing edge-case keys (`Y/test-exits.txt`); `Y/tests/diag-*.host.*.txt` records testhost `Microsoft.NETCore.App/10.0.16`. One complete run used `git archive 6220929426caee28ce3b5dc841a7f395dc2e053c` (the tree before the edge-case tests; SDK 10.0.405, exit 0, `Y/rtests/prerefine-1.trx`). One complete run used `git archive "$BASE"` with the 33 changed test files copied in (SDK 9.0.321, testhost 9.0.23, exit 0, `Y/btests/base-paired-1.trx`). Two more runs there covered only the four fixtures with failing target keys, `AsyncIEnumerableExtensionsOrderingTests`, `AsyncIEnumerableExtensionsTests`, `CountryServiceTests` and `StateProvinceServiceTests` (`Y/btests/base-hfix-{2,3}.trx`), so no other fixture has a second or third `BASE` result in this run. `Y/compare.py` compared the keys (`Y/compare.txt`). The paired-run record below re-measures these claims from retrievable commits.
 
 | Check | Result |
 | --- | --- |
 | Key integrity | 1,060 unique keys per R1 run and 1,061 per R7 run; no result without a definition; parameterized cases keep their arguments |
 | Baseline stability | The three R1 runs agree on keys, outcomes and skip reasons: 1,052 passed, 8 not executed, 0 failed |
 | Target runs | Each R7 run: 1,061 keys = R1 keys plus `EntityRepositoryTests::CanOrderByDescendingAwait`; 0 outcome or skip-reason differences; 1,053 passed, 8 not executed, 0 failed |
-| Skip reasons | 4 "OneTimeSetUp: Expensive concurrency test, enable manually." and 4 "OneTimeSetUp: Not a test, used for profiling." (`ConcurrentTrieTests`), identical on both sides and in every refine run |
+| Skip reasons | 4 "OneTimeSetUp: Expensive concurrency test, enable manually." and 4 "OneTimeSetUp: Not a test, used for profiling." (`ConcurrentTrieTests`), identical in every R1 and R7 run; the historical refine run reported the same in its four complete runs (unverified) |
 | Discrepancies | None in R1 or R7; the planning-only `CheckoutModelFactoryTests` failures did not recur. Separate paired verification reproduced an intermittent `LockerTests.Distributed_CanCancelAsync` failure on `BASE`; it is recorded as pre-existing in E21. |
-| Network-dependent cases | `TaxServiceTests.CanCheckVatNumber`, 4 cases, passed in every R1 and R7 run and in every refine run on both sides |
-| Early-returning provider rows | R7: 75 passed, `NopDataProviderTests` 48 and `EntityRepositoryTests` 27. Refine run: 150, 75 in each. Their bodies return early, so they do not exercise SQL Server, MySQL or PostgreSQL; the shared SQLite setup and teardown still run. |
+| Network-dependent cases | `TaxServiceTests.CanCheckVatNumber`, 4 cases, passed in every R1 and R7 run; the historical refine run reported passes in its three target runs and one complete `BASE` run (unverified) |
+| Early-returning provider rows | R7: 75 passed, `NopDataProviderTests` 48 and `EntityRepositoryTests` 27. Historical refine run (unverified): 150, 75 in each. Their bodies return early, so they do not exercise SQL Server, MySQL or PostgreSQL; the shared SQLite setup and teardown still run. |
 | Test-source integrity against `BASE` | Removed lines: the two SQLite literals and the Microsoft.Data.Sqlite version only; no removed test attribute; no added `[Ignore]`, `[Explicit]`, `Assert.Ignore` or `Assert.Inconclusive`; no assertion line changed |
-| Refine-run key integrity | 2,849 unique keys in each target run and in the paired `BASE` run; identical key sets; no result without a definition |
-| Refine-run target runs | Each: 2,830 passed, 11 failed, 8 not executed; every key has the same outcome in all three runs |
-| Refine-run comparison with R7 keys | All 1,061 keys of the tree before the edge-case tests (1,053 passed, 8 not executed there) keep their outcome and skip reason in each target run; `CanOrderByDescendingAwait` passed in each |
-| Refine-run paired `BASE` | 2,849 keys: 2,841 passed, 8 not executed, 0 failed. Every edge-case key passed; the 11 failing target keys passed in all three `BASE` runs |
-| Edge-case outcomes | 1,788 new keys in 33 fixtures: 1,777 pass in every target run; 11 fail in every target run (E12 5, E25 5, E33 1). None fails on both sides or varies between runs |
-| Refine-run intermittents | `LockerTests.Distributed_CanCancelAsync` and `DistributedCacheManagerTests.SholdThrowsExceptionButNotCacheIt` passed in every refine run on both sides |
-| Refine-run test-source integrity against `6220929426` | 33 test files, 10,831 added lines, 0 removed; no added `[Ignore]`, `[Explicit]`, `Assert.Ignore` or `Assert.Inconclusive`; no existing test or assertion line changed |
+| Refine-run key integrity (historical, unverified) | 2,849 unique keys in each target run and in the complete `BASE` run; identical key sets; no result without a definition |
+| Refine-run target runs (historical, unverified) | Each: 2,830 passed, 11 failed, 8 not executed; every key has the same outcome in all three runs |
+| Refine-run comparison with R7 keys (historical, unverified) | All 1,061 keys of the tree before the edge-case tests (1,053 passed, 8 not executed there) keep their outcome and skip reason in each target run; `CanOrderByDescendingAwait` passed in each |
+| Refine-run paired `BASE` (historical, unverified) | Complete run: 2,849 keys, 2,841 passed, 8 not executed, 0 failed; every edge-case key passed. Two runs of the four fixtures with failing target keys only: the 11 failing target keys passed in both |
+| Edge-case outcomes (historical, unverified) | 1,788 new keys in 33 fixtures: 1,777 pass in every target run; 11 fail in every target run (E12 5, E25 5, E33 1). None fails on both sides or varies between runs |
+| Refine-run intermittents | Historical refine run, complete runs only (three target, one `BASE`; unverified): `LockerTests.Distributed_CanCancelAsync` and `DistributedCacheManagerTests.SholdThrowsExceptionButNotCacheIt` passed in each. Paired-run record: one failure (below). Pre-existing: E21 Build and test (8 of 10), (9 of 10) |
+| Refine-run (`8fe5820a3d`) test-source integrity against `6220929426` | 33 test files, 10,831 added lines, 0 removed (`git diff --numstat`); no added `[Ignore]`, `[Explicit]`, `Assert.Ignore` or `Assert.Inconclusive`; no existing test or assertion line changed. Byte, byte-order-mark, line-ending and final-newline results: E6 Refine byte check |
+| Refine review remediation of `RedisSynchronizedMemoryCacheTests` (`git diff --numstat`; fixture-filtered `dotnet test`) | 274 added and 0 removed lines against `6220929426`, so no pre-refine line changed; 203 added and 91 removed against `8fe5820a3d`, all edge-case code; same 14 keys; 16 of 16 passed in three target and three paired `BASE` runs |
 | Refine review: nondeterministic key removed | `EncryptionServiceTests.CreateSaltKeyReturnsDifferentValueOnEachCall` (3 cases) asserted two random salts differ; independent draws can collide and distinctness is no generator contract, so it was removed without a production change; salt size and decoding checks remain |
 
-The remediation run cross-checked the 75 keys in `X/tests/t10-1.trx` against the guarded provider cases in `src/Tests/Nop.Tests/Nop.Data.Tests/` (`X/w/G3/provider-counts.log`). The bodies return because all three external connection strings are empty (`src/Tests/Nop.Tests/NopTestConfiguration.cs:8-18`; `BaseNopTest.cs:584-615`). `BaseNopTest.cs:108-127,260-262` sets up the database and registers the singleton provider; `TestDataProviderManager.cs:23-28` selects SQLite for `Unknown`. The fixture hooks still attempt SQLite cleanup (`NopDataProviderTests.cs:15-28`, `EntityRepositoryTests.cs:25-41`). Evidence for the external engines comes from the separate provider comparison (E17), not these passing rows. The refine run repeated the count in `Y/tests/refine-1.trx` (`Y/provider-counts.txt`): 150 cases, 75 in each fixture; every provider-typed method in both fixtures returns early through the same guard.
+The remediation run cross-checked the 75 keys in `X/tests/t10-1.trx` against the guarded provider cases in `src/Tests/Nop.Tests/Nop.Data.Tests/` (`X/w/G3/provider-counts.log`). The bodies return because all three external connection strings are empty (`src/Tests/Nop.Tests/NopTestConfiguration.cs:8-18`; `BaseNopTest.cs:584-615`). `BaseNopTest.cs:108-127,260-262` sets up the database and registers the singleton provider; `TestDataProviderManager.cs:23-28` selects SQLite for `Unknown`. The fixture hooks still attempt SQLite cleanup (`NopDataProviderTests.cs:15-28`, `EntityRepositoryTests.cs:25-41`). Evidence for the external engines comes from the separate provider comparison (E17), not these passing rows. The historical refine run reported 150 cases, 75 in each fixture, from `Y/tests/refine-1.trx` (`Y/provider-counts.txt`; unverified); the paired-run record counts them in every run (below). Every provider-typed method in both fixtures, 26 in `NopDataProviderTests.cs` and 25 in `EntityRepositoryTests.cs`, opens with the same `if (!SetDataProviderType(type))` early return.
 
-Refine-run new keys per fixture (`BASE`: every key passed):
+**Paired-run record.** Measured on commit `bca17731401448bddde9a1037d74c958c2dc0f04`. `git diff --stat 8fe5820a3d7c7d83465a7a5ddf703e9c0fc28cf1 bca17731401448bddde9a1037d74c958c2dc0f04 -- src` prints nothing, so its test sources equal those of the refine test commit. Each tree is a fresh archive outside the checkout (`Z/trees.txt`):
 
-| Fixture | Namespace under `Nop.Tests` | New keys | Passed on the target, 3 of 3 runs | Failed on the target, 3 of 3 runs |
-| --- | --- | ---: | ---: | --- |
-| `DistributedCacheManagerTests` | `Nop.Core.Tests.Caching` | 32 | 32 | 0 |
-| `MemoryCacheManagerTests` | `Nop.Core.Tests.Caching` | 34 | 34 | 0 |
-| `CommonHelperEmailValidatorTests` | `Nop.Core.Tests` | 30 | 30 | 0 |
-| `CommonHelperIpAddressValidatorTests` | `Nop.Core.Tests` | 24 | 24 | 0 |
-| `CommonHelperTests` | `Nop.Core.Tests` | 107 | 107 | 0 |
-| `GenericListTypeConverter` | `Nop.Core.Tests.ComponentModel` | 51 | 51 | 0 |
-| `ShippingOptionListTypeConverterTests` | `Nop.Core.Tests.Domain.Shipping` | 39 | 39 | 0 |
-| `ShippingOptionTypeConverterTests` | `Nop.Core.Tests.Domain.Shipping` | 54 | 54 | 0 |
-| `ConcurrentTrieTests` | `Nop.Core.Tests.Infrastructure` | 37 | 37 | 0 |
-| `TypeFinderTests` | `Nop.Core.Tests.Infrastructure` | 14 | 14 | 0 |
-| `WebHelperTests` | `Nop.Core.Tests` | 115 | 115 | 0 |
-| `AsyncIEnumerableExtensionsOrderingTests` (new fixture) | `Nop.Data.Tests` | 32 | 27 | 5 (E12) |
-| `AsyncIEnumerableExtensionsTests` (new fixture) | `Nop.Data.Tests` | 97 | 96 | 1 (E33) |
-| `EntityRepositoryTests` | `Nop.Data.Tests` | 72 | 72 | 0 |
-| `NopDataProviderTests` | `Nop.Data.Tests` | 44 | 44 | 0 |
-| `RedisSynchronizedMemoryCacheTests` | `Nop.Services.Tests.Caching` | 14 | 14 | 0 |
-| `CategoryServiceTests` (new fixture) | `Nop.Services.Tests.Catalog` | 22 | 22 | 0 |
-| `PriceFormatterTests` | `Nop.Services.Tests.Catalog` | 79 | 79 | 0 |
-| `ProductServiceTests` | `Nop.Services.Tests.Catalog` | 102 | 102 | 0 |
-| `SettingServiceTests` | `Nop.Services.Tests.Configuration` | 55 | 55 | 0 |
-| `CountryServiceTests` (new fixture) | `Nop.Services.Tests.Directory` | 29 | 27 | 2 (E25) |
-| `CurrencyServiceTests` | `Nop.Services.Tests.Directory` | 72 | 72 | 0 |
-| `MeasureServiceTests` | `Nop.Services.Tests.Directory` | 59 | 59 | 0 |
-| `StateProvinceServiceTests` (new fixture) | `Nop.Services.Tests.Directory` | 27 | 24 | 3 (E25) |
-| `ImportManagerTests` (new fixture) | `Nop.Services.Tests.ExportImport` | 87 | 87 | 0 |
-| `DateTimeHelperTests` | `Nop.Services.Tests.Helpers` | 57 | 57 | 0 |
-| `LocalizationServiceTests` | `Nop.Services.Tests.Localization` | 49 | 49 | 0 |
-| `EncryptionServiceTests` | `Nop.Services.Tests.Security` | 67 | 67 | 0 |
-| `SeoExtensionsTests` | `Nop.Services.Tests.Seo` | 73 | 73 | 0 |
-| `VendorServiceTests` (new fixture) | `Nop.Services.Tests.Vendors` | 88 | 88 | 0 |
-| `InvariantNumberModelBinderTests` (new fixture) | `Nop.Web.Tests.Mvc.ModelBinding.Binders` | 101 | 101 | 0 |
-| `CountryModelFactoryTests` | `Nop.Web.Tests.Public.Factories` | 8 | 8 | 0 |
-| `CreditCardValidatorTests` | `Nop.Web.Tests.Public.Validators` | 17 | 17 | 0 |
-| Total, 33 fixtures | — | 1,788 | 1,777 | 11 |
+| Tree | Made by | `dotnet --version` at its root | Runs |
+| --- | --- | --- | --- |
+| T | `git archive bca17731401448bddde9a1037d74c958c2dc0f04` | 10.0.405 | `target-1`, `target-2`, `target-3`, `target-4` |
+| P | `git archive 6220929426caee28ce3b5dc841a7f395dc2e053c`, the tree before the edge-case tests | 10.0.405 | `prerefine-1` |
+| B | `git archive "$BASE"`, then `git show bca1773140:<path>` written to each of the 33 paths (25 modified, 8 added) of `git diff --name-only 6220929426 bca1773140 -- src/Tests`; its `src/Tests` then differs from T only in `Nop.Tests.csproj` and `SqLiteNopDataProvider.cs` | 9.0.321 | `base-1`, `base-2`, `base-3` |
+
+Each run used this invocation from its tree root, with `name` the run name and `Z` an absolute directory outside the checkout and the trees (`Z/run-tree.sh`). Runs within a tree ran in sequence, and the three trees ran at the same time; `target-4`, the repeat run, ran later and alone. No run had a filter, so each run is a complete suite.
+
+```sh
+DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 CI=true MSBUILDDISABLENODEREUSE=1 dotnet test src/Tests/Nop.Tests -nodeReuse:false --logger "trx;LogFileName=$name.trx" --logger "console;verbosity=normal" --results-directory "$Z/tests" --diag "$Z/tests/diag-$name.txt" > "$Z/console-$name.log" 2>&1
+```
+
+Exit codes are in `Z/test-exits.txt`. The testhost runtime is the "Runtime location" line of `Z/tests/diag-<run>.host.*.txt`. Totals and keys come from `Z/tests/<run>.trx` through `Z/parse_trx.py`, whose output is `Z/compare.txt`; `Z/check_h_messages.py` compares the H keys' messages across runs (`Z/h-messages.txt`). For the repeat run, `Z/parse_matched.py` reruns `Z/parse_trx.py` with `target-4` in place of `target-3` (`Z/compare-matched.txt`), `Z/check_h_messages_target4.py` adds `target-4` to the message comparison (`Z/h-messages-target-4.txt`), and `Z/extra_target4.py` checks all eight runs (`Z/extra-target-4.txt`).
+
+| Run | Tree | SDK | Testhost runtime | Exit | Total | Passed | Failed | Not executed |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `target-1` | T | 10.0.405 | `Microsoft.NETCore.App/10.0.16` | 1 | 2,849 | 2,830 | 11 | 8 |
+| `target-2` | T | 10.0.405 | `Microsoft.NETCore.App/10.0.16` | 1 | 2,849 | 2,830 | 11 | 8 |
+| `target-3` | T | 10.0.405 | `Microsoft.NETCore.App/10.0.16` | 1 | 2,849 | 2,829 | 12 | 8 |
+| `target-4` | T | 10.0.405 | `Microsoft.NETCore.App/10.0.16` | 1 | 2,849 | 2,830 | 11 | 8 |
+| `base-1` | B | 9.0.321 | `Microsoft.NETCore.App/9.0.23` | 0 | 2,849 | 2,841 | 0 | 8 |
+| `base-2` | B | 9.0.321 | `Microsoft.NETCore.App/9.0.23` | 0 | 2,849 | 2,841 | 0 | 8 |
+| `base-3` | B | 9.0.321 | `Microsoft.NETCore.App/9.0.23` | 0 | 2,849 | 2,841 | 0 | 8 |
+| `prerefine-1` | P | 10.0.405 | `Microsoft.NETCore.App/10.0.16` | 0 | 1,061 | 1,053 | 0 | 8 |
+
+| Check | Result |
+| --- | --- |
+| Key integrity | Every run: results, test definitions and distinct keys are equal (2,849; `prerefine-1` 1,061); no duplicate key; no result without a definition. 1,679 argument-bearing keys per 2,849-key run; the 105 parameterized `EntityRepositoryTests` keys are distinct |
+| Key sets | The seven target and `BASE` runs share one key set: all 1,061 `prerefine-1` keys plus 1,788 edge-case keys in the 33 fixtures below |
+| Edge-case classification (decision I3) | 1,777 P (passed in all seven runs); 11 H (failed in all four target runs with identical message lines, passed in all three `BASE` runs); 0 D; 0 F. No key was removed |
+| Pre-refine keys | Each of the 1,061 keys keeps its `prerefine-1` outcome (1,053 passed, 8 not executed) and skip reason in `target-1`, `target-2`, `target-4` and all three `BASE` runs. `target-3` differs in one key, the intermittent below |
+| Intermittent failure | `target-3`: `DistributedCacheManagerTests.SholdThrowsExceptionButNotCacheIt` failed with "System.ApplicationException : Error in the application."; it passed in the other seven runs. E21 Build and test (9 of 10) records it as pre-existing, with `BASE` failures from other runs |
+| Diagnosis and repeat | The `target-3` difference is that pre-existing race, reproduced on `BASE`, not a .NET 10 cause. It is recorded, not fixed, and the target run was repeated once, within the plan's run bound: `target-4` matched `target-1` and `target-2` |
+| `LockerTests.Distributed_CanCancelAsync` | Passed in all eight runs; E21 Build and test (8 of 10) records its pre-existing intermittent failure |
+| Characterisation test | `EntityRepositoryTests.CanOrderByDescendingAwait` passed in all eight runs |
+| Skip reasons | The same 8 `ConcurrentTrieTests` keys were not executed in all eight runs: 4 "OneTimeSetUp: Expensive concurrency test, enable manually." and 4 "OneTimeSetUp: Not a test, used for profiling." |
+| Network-dependent cases | `TaxServiceTests.CanCheckVatNumber` cases `("GB430479893",Invalid)`, `("GB553557881",Valid)`, `("IT00478390347",Valid)` and `("NO974761076",Unknown)` passed in all eight runs |
+| Early-returning provider rows | All passed. Each target and `BASE` run: 150, 75 per fixture and 25 per fixture and engine (`SqlServer`, `MySql`, `PostgreSQL` argument). `prerefine-1`: 75 (`NopDataProviderTests` 48, `EntityRepositoryTests` 27) |
+| Use for SC1 | R7's three 1,061-key runs decide original-key equivalence. `target-1`, `target-2` and `target-4` supply three matched runs of the extended key set after one diagnosed repeat. The authorised H failures make each target run exit 1 |
+
+The 11 H keys, each written as `TestMethod/@className`, a dot, and the argument-bearing `UnitTestResult/@testName`. The paired result below compares `target-1` to `target-3` with `base-1` to `base-3`; the repeat run `target-4` failed the same 11 keys with the same message lines (`Z/h-messages-target-4.txt`):
+
+| Key | Halt | Decisive target message, identical in `target-1` to `target-3` | Target 10.0.16 failed | `BASE` 9.0.23 passed |
+| --- | --- | --- | --- | --- |
+| `Nop.Tests.Nop.Data.Tests.AsyncIEnumerableExtensionsOrderingTests.OrderByDescendingAwaitShouldHonourCancelledTokenPassedThroughWithCancellation` | E12 | "Expected a <System.OperationCanceledException> to be thrown, but no exception was thrown." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Data.Tests.AsyncIEnumerableExtensionsOrderingTests.OrderByDescendingAwaitShouldHonourCancelledTokenPassedToGetAsyncEnumerator` | E12 | "Expected a <System.OperationCanceledException> to be thrown, but no exception was thrown." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Data.Tests.AsyncIEnumerableExtensionsOrderingTests.OrderByDescendingAwaitShouldHonourCancelledTokenPassedToToListAsync` | E12 | "Expected a <System.OperationCanceledException> to be thrown, but no exception was thrown." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Data.Tests.AsyncIEnumerableExtensionsOrderingTests.OrderByDescendingAwaitShouldRejectNullKeySelectorAtCall(0)` | E12 | "Expected System.ArgumentNullException, but no exception was thrown." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Data.Tests.AsyncIEnumerableExtensionsOrderingTests.OrderByDescendingAwaitShouldRejectNullKeySelectorAtCall(3)` | E12 | "Expected System.ArgumentNullException, but no exception was thrown." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Data.Tests.AsyncIEnumerableExtensionsTests.SelectAwaitThrowsInvalidOperationExceptionWhenSourceListChangesDuringEnumeration` | E33 | "Assert.That(caughtException, expression)", then "Expected: <System.InvalidOperationException>" and "But was:  null" | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Services.Tests.Directory.CountryServiceTests.GetAllCountriesAsyncShouldOrderTiesByLocalizedNameWhenLookupCompletesAsynchronously` | E25 | "System.InvalidOperationException : Failed to compare two elements in the array.", then "----> System.NullReferenceException : Object reference not set to an instance of an object." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Services.Tests.Directory.CountryServiceTests.GetAllCountriesAsyncShouldSurfaceLookupFailureWhenLookupFaultsAsynchronously` | E25 | "Expected a <System.IO.InvalidDataException> to be thrown, but found <System.InvalidOperationException>:", then "System.InvalidOperationException: Failed to compare two elements in the array." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Services.Tests.Directory.StateProvinceServiceTests.ShouldSortStateProvincesWhenLocalizedNameCompletesAsynchronously(1,1,1,"Bravo","Charlie","Alpha")` | E25 | "System.InvalidOperationException : Failed to compare two elements in the array.", then "----> System.NullReferenceException : Object reference not set to an instance of an object." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Services.Tests.Directory.StateProvinceServiceTests.ShouldSurfaceLocalizedNameLookupFailureWhenSortingStateProvinces(1,1,1)` | E25 | "Expected type to be System.IO.InvalidDataException, but found System.InvalidOperationException." | 3 of 3 | 3 of 3 |
+| `Nop.Tests.Nop.Services.Tests.Directory.StateProvinceServiceTests.ShouldSurfaceLocalizedNameLookupFailureWhenSortingStateProvinces(1,3,2)` | E25 | "Expected System.IO.InvalidDataException, but no exception was thrown." | 3 of 3 | 3 of 3 |
+
+New keys per fixture in the paired-run record; `target-4` gave the same per-fixture counts as each earlier target run (`Z/compare-matched.txt`), and the historical refine run reported the same counts (unverified):
+
+| Fixture | Namespace under `Nop.Tests` | New keys | `target-1`, `-2`, `-3`: passed/failed | `base-1`, `-2`, `-3`: passed/failed |
+| --- | --- | ---: | --- | --- |
+| `DistributedCacheManagerTests` | `Nop.Core.Tests.Caching` | 32 | 32/0, 32/0, 32/0 | 32/0, 32/0, 32/0 |
+| `MemoryCacheManagerTests` | `Nop.Core.Tests.Caching` | 34 | 34/0, 34/0, 34/0 | 34/0, 34/0, 34/0 |
+| `CommonHelperEmailValidatorTests` | `Nop.Core.Tests` | 30 | 30/0, 30/0, 30/0 | 30/0, 30/0, 30/0 |
+| `CommonHelperIpAddressValidatorTests` | `Nop.Core.Tests` | 24 | 24/0, 24/0, 24/0 | 24/0, 24/0, 24/0 |
+| `CommonHelperTests` | `Nop.Core.Tests` | 107 | 107/0, 107/0, 107/0 | 107/0, 107/0, 107/0 |
+| `GenericListTypeConverter` | `Nop.Core.Tests.ComponentModel` | 51 | 51/0, 51/0, 51/0 | 51/0, 51/0, 51/0 |
+| `ShippingOptionListTypeConverterTests` | `Nop.Core.Tests.Domain.Shipping` | 39 | 39/0, 39/0, 39/0 | 39/0, 39/0, 39/0 |
+| `ShippingOptionTypeConverterTests` | `Nop.Core.Tests.Domain.Shipping` | 54 | 54/0, 54/0, 54/0 | 54/0, 54/0, 54/0 |
+| `ConcurrentTrieTests` | `Nop.Core.Tests.Infrastructure` | 37 | 37/0, 37/0, 37/0 | 37/0, 37/0, 37/0 |
+| `TypeFinderTests` | `Nop.Core.Tests.Infrastructure` | 14 | 14/0, 14/0, 14/0 | 14/0, 14/0, 14/0 |
+| `WebHelperTests` | `Nop.Core.Tests` | 115 | 115/0, 115/0, 115/0 | 115/0, 115/0, 115/0 |
+| `AsyncIEnumerableExtensionsOrderingTests` (new fixture) | `Nop.Data.Tests` | 32 | 27/5, 27/5, 27/5 (E12) | 32/0, 32/0, 32/0 |
+| `AsyncIEnumerableExtensionsTests` (new fixture) | `Nop.Data.Tests` | 97 | 96/1, 96/1, 96/1 (E33) | 97/0, 97/0, 97/0 |
+| `EntityRepositoryTests` | `Nop.Data.Tests` | 72 | 72/0, 72/0, 72/0 | 72/0, 72/0, 72/0 |
+| `NopDataProviderTests` | `Nop.Data.Tests` | 44 | 44/0, 44/0, 44/0 | 44/0, 44/0, 44/0 |
+| `RedisSynchronizedMemoryCacheTests` | `Nop.Services.Tests.Caching` | 14 | 14/0, 14/0, 14/0 | 14/0, 14/0, 14/0 |
+| `CategoryServiceTests` (new fixture) | `Nop.Services.Tests.Catalog` | 22 | 22/0, 22/0, 22/0 | 22/0, 22/0, 22/0 |
+| `PriceFormatterTests` | `Nop.Services.Tests.Catalog` | 79 | 79/0, 79/0, 79/0 | 79/0, 79/0, 79/0 |
+| `ProductServiceTests` | `Nop.Services.Tests.Catalog` | 102 | 102/0, 102/0, 102/0 | 102/0, 102/0, 102/0 |
+| `SettingServiceTests` | `Nop.Services.Tests.Configuration` | 55 | 55/0, 55/0, 55/0 | 55/0, 55/0, 55/0 |
+| `CountryServiceTests` (new fixture) | `Nop.Services.Tests.Directory` | 29 | 27/2, 27/2, 27/2 (E25) | 29/0, 29/0, 29/0 |
+| `CurrencyServiceTests` | `Nop.Services.Tests.Directory` | 72 | 72/0, 72/0, 72/0 | 72/0, 72/0, 72/0 |
+| `MeasureServiceTests` | `Nop.Services.Tests.Directory` | 59 | 59/0, 59/0, 59/0 | 59/0, 59/0, 59/0 |
+| `StateProvinceServiceTests` (new fixture) | `Nop.Services.Tests.Directory` | 27 | 24/3, 24/3, 24/3 (E25) | 27/0, 27/0, 27/0 |
+| `ImportManagerTests` (new fixture) | `Nop.Services.Tests.ExportImport` | 87 | 87/0, 87/0, 87/0 | 87/0, 87/0, 87/0 |
+| `DateTimeHelperTests` | `Nop.Services.Tests.Helpers` | 57 | 57/0, 57/0, 57/0 | 57/0, 57/0, 57/0 |
+| `LocalizationServiceTests` | `Nop.Services.Tests.Localization` | 49 | 49/0, 49/0, 49/0 | 49/0, 49/0, 49/0 |
+| `EncryptionServiceTests` | `Nop.Services.Tests.Security` | 67 | 67/0, 67/0, 67/0 | 67/0, 67/0, 67/0 |
+| `SeoExtensionsTests` | `Nop.Services.Tests.Seo` | 73 | 73/0, 73/0, 73/0 | 73/0, 73/0, 73/0 |
+| `VendorServiceTests` (new fixture) | `Nop.Services.Tests.Vendors` | 88 | 88/0, 88/0, 88/0 | 88/0, 88/0, 88/0 |
+| `InvariantNumberModelBinderTests` (new fixture) | `Nop.Web.Tests.Mvc.ModelBinding.Binders` | 101 | 101/0, 101/0, 101/0 | 101/0, 101/0, 101/0 |
+| `CountryModelFactoryTests` | `Nop.Web.Tests.Public.Factories` | 8 | 8/0, 8/0, 8/0 | 8/0, 8/0, 8/0 |
+| `CreditCardValidatorTests` | `Nop.Web.Tests.Public.Validators` | 17 | 17/0, 17/0, 17/0 | 17/0, 17/0, 17/0 |
+| Total, 33 fixtures | — | 1,788 | 1,777/11, 1,777/11, 1,777/11 | 1,788/0, 1,788/0, 1,788/0 |
 
 ### E14 Build warnings (SC2)
 
@@ -978,7 +1065,7 @@ Claim: these APIs are obsolete in .NET 10 but still work, and were left unchange
 
 ### E21 Pre-existing defects and smells (recorded, not fixed)
 
-Claim: these defects predate the migration and are recorded under the scope rule instead of being fixed. Source: locations listed; this run, per-file migration work, paired acceptance QA load and concurrency runs, final acceptance QA (build and test part 1; SDK and installation configuration; running-application parts 1 and 2; UI and performance part 3), and fresh closing verification. Remediation run spot checks used fresh SQL Server installs with sample data on baseline 9.0.23 and target 10.0.16 (`X/w/P3/spot.py`, `X/w/P3/log-rows.txt`).
+Claim: these defects predate the migration and are recorded under the scope rule instead of being fixed. Source: locations listed; this run, per-file migration work, paired acceptance QA load and concurrency runs, final acceptance QA (build and test part 1; SDK and installation configuration; running-application parts 1 and 2; UI and performance part 3), and fresh closing verification. Remediation run spot checks used fresh SQL Server installs with sample data on baseline 9.0.23 and target 10.0.16 (`X/w/P3/spot.py`, `X/w/P3/log-rows.txt`). The refine code review and refine QA supply the rows the refine paragraphs below name.
 
 | Area | Item | Location |
 | --- | --- | --- |
@@ -996,14 +1083,16 @@ Claim: these defects predate the migration and are recorded under the scope rule
 | Packages (6 of 8) | Redundant `System.Net.NameResolution` 4.3.0 reference (NU1510) | `src/Libraries/Nop.Data/Nop.Data.csproj:22` |
 | Packages (7 of 8) | Unused `HarfBuzzSharp.NativeAssets.Linux` 8.3.1.1 reference. Both publishes ship identical native assets under `runtimes/`; neither ships `HarfBuzzSharp.dll` or `SkiaSharp.HarfBuzz.dll`. The native library was not mapped by either host (E18). | `src/Libraries/Nop.Services/Nop.Services.csproj:17-18` (unchanged from `BASE`); remediation run, `X/w/G6/host-native-assets.txt` |
 | Packages (8 of 8) | Suppressed advisories: `System.Drawing.Common` 4.7.0 Critical, 31 projects (via EPPlus 4.5.3.3); `System.Security.Cryptography.Xml` 8.0.2, 12 High, 31→30 projects (via System.ServiceModel.Http 8.1.2); `MailKit` and `MimeKit` 4.13.0 Moderate, 31 projects each (MailKit directly referenced by Nop.Services, bringing MimeKit). | `dotnet list src/NopCommerce.sln package --vulnerable --include-transitive`: BASE→HEAD, 6 vulnerable versions retained, 9 removed, 0 introduced. Drawing: [GHSA-rxg9-xrhp-64gj](https://github.com/advisories/GHSA-rxg9-xrhp-64gj). MailKit: [GHSA-9j88-vvj5-vhgr](https://github.com/advisories/GHSA-9j88-vvj5-vhgr). MimeKit: [GHSA-g7hc-96xr-gvvx](https://github.com/advisories/GHSA-g7hc-96xr-gvvx). XML: [GHSA-37gx-xxp4-5rgx](https://github.com/advisories/GHSA-37gx-xxp4-5rgx), [GHSA-w3x6-4m5h-cxqf](https://github.com/advisories/GHSA-w3x6-4m5h-cxqf), [GHSA-cvvh-rhrc-wg4q](https://github.com/advisories/GHSA-cvvh-rhrc-wg4q), [GHSA-g8r8-53c2-pm3f](https://github.com/advisories/GHSA-g8r8-53c2-pm3f), [GHSA-23rf-6693-g89p](https://github.com/advisories/GHSA-23rf-6693-g89p), [GHSA-8q5v-6pqq-x66h](https://github.com/advisories/GHSA-8q5v-6pqq-x66h), [GHSA-mmjf-rqrv-855v](https://github.com/advisories/GHSA-mmjf-rqrv-855v), [GHSA-6588-8gv4-xfgh](https://github.com/advisories/GHSA-6588-8gv4-xfgh), [GHSA-r955-8q5j-3h83](https://github.com/advisories/GHSA-r955-8q5j-3h83), [GHSA-7hqp-7c5m-4vq6](https://github.com/advisories/GHSA-7hqp-7c5m-4vq6), [GHSA-vrv5-2jg9-4mmr](https://github.com/advisories/GHSA-vrv5-2jg9-4mmr), [GHSA-c399-9853-6jmj](https://github.com/advisories/GHSA-c399-9853-6jmj). |
-| Build and test (1 of 8) | Dangling `Connections.resx` embedded-resource item; the file does not exist | `src/Tests/Nop.Tests/Nop.Tests.csproj:31-34` |
-| Build and test (2 of 8) | Helper project has empty `ApplicationIcon` and `StartupObject` and repeats `ImplicitUsings` from the shared properties | `src/Build/src/ClearPluginAssemblies/ClearPluginAssemblies.csproj:6-8` |
-| Build and test (3 of 8) | Pruning visits plugin roots and, only when locale folders are not preserved, their immediate subfolders. Host-named DLLs can remain under `runtimes/` (excluded from publish). | `src/Build/src/ClearPluginAssemblies/Program.cs:9-19` |
-| Build and test (4 of 8) | Pruning deletes matching DLLs and PDBs plus fixed filenames, including `Nop.Web.exe` and `Nop.Web.exe.config`. Plugins referencing the web project can retain the extensionless Linux apphost and JSON files. | `src/Build/src/ClearPluginAssemblies/Program.cs:5,23-38`; remediation run, `X/w/G8a/helper-source.log` |
-| Build and test (5 of 8) | Deprecated `PackageLicenseUrl` metadata in 33 `.csproj` files and the helper `.proj` (34 files total). | `src/Build/ClearPluginAssemblies.proj:8`; remediation run, `git grep -l '<PackageLicenseUrl' -- '*.csproj' '*.proj'` (`X/w/G8a/license-count.txt`) |
-| Build and test (6 of 8) | Trailing whitespace and whitespace-only lines in the helper build file; a leading tab on line 13 and trailing spaces in all 24 plugin-authoring templates. | `src/Build/ClearPluginAssemblies.proj:8-10,14,17,20,22-23`; `src/Plugins/*/Notes.txt:10,13-14,20,31`, except `src/Plugins/Nop.Plugin.Payments.Manual/Notes.txt:10,13-14,19,30` (BASE and HEAD). |
-| Build and test (7 of 8) | Formatter findings on query-expression indentation in the country and state services | `src/Libraries/Nop.Services/Directory/CountryService.cs`, `StateProvinceService.cs` |
-| Build and test (8 of 8) | `Distributed_CanCancelAsync` failed in 2 of 25 `BASE` runs and 0 of 25 target runs in earlier paired verification. The heartbeat can read `Running` before cancellation, then overwrite `Canceled` and lose the cancellation. | `src/Libraries/Nop.Core/Caching/DistributedCacheLocker.cs:83-106,125-134`; `src/Tests/Nop.Tests/Nop.Core.Tests/Caching/LockerTests.cs:149-159`; remediation run: 0 failures in 25 isolated fixture runs per snapshot (`X/w/G8a/locker-summary.txt`) |
+| Build and test (1 of 10) | Dangling `Connections.resx` embedded-resource item; the file does not exist | `src/Tests/Nop.Tests/Nop.Tests.csproj:31-34` |
+| Build and test (2 of 10) | Helper project has empty `ApplicationIcon` and `StartupObject` and repeats `ImplicitUsings` from the shared properties | `src/Build/src/ClearPluginAssemblies/ClearPluginAssemblies.csproj:6-8` |
+| Build and test (3 of 10) | Pruning visits plugin roots and, only when locale folders are not preserved, their immediate subfolders. Host-named DLLs can remain under `runtimes/` (excluded from publish). | `src/Build/src/ClearPluginAssemblies/Program.cs:9-19` |
+| Build and test (4 of 10) | Pruning deletes matching DLLs and PDBs plus fixed filenames, including `Nop.Web.exe` and `Nop.Web.exe.config`. Plugins referencing the web project can retain the extensionless Linux apphost and JSON files. | `src/Build/src/ClearPluginAssemblies/Program.cs:5,23-38`; remediation run, `X/w/G8a/helper-source.log` |
+| Build and test (5 of 10) | Deprecated `PackageLicenseUrl` metadata in 33 `.csproj` files and the helper `.proj` (34 files total). | `src/Build/ClearPluginAssemblies.proj:8`; remediation run, `git grep -l '<PackageLicenseUrl' -- '*.csproj' '*.proj'` (`X/w/G8a/license-count.txt`) |
+| Build and test (6 of 10) | Trailing whitespace and whitespace-only lines in the helper build file; a leading tab on line 13 and trailing spaces in all 24 plugin-authoring templates. | `src/Build/ClearPluginAssemblies.proj:8-10,14,17,20,22-23`; `src/Plugins/*/Notes.txt:10,13-14,20,31`, except `src/Plugins/Nop.Plugin.Payments.Manual/Notes.txt:10,13-14,19,30` (BASE and HEAD). |
+| Build and test (7 of 10) | Formatter findings on query-expression indentation in the country and state services | `src/Libraries/Nop.Services/Directory/CountryService.cs`, `StateProvinceService.cs` |
+| Build and test (8 of 10) | `Distributed_CanCancelAsync` failed in 2 of 25 `BASE` runs and 0 of 25 target runs in earlier paired verification. The heartbeat can read `Running` before cancellation, then overwrite `Canceled` and lose the cancellation. | `src/Libraries/Nop.Core/Caching/DistributedCacheLocker.cs:83-106,125-134`; `src/Tests/Nop.Tests/Nop.Core.Tests/Caching/LockerTests.cs:149-159`; remediation run: 0 failures in 25 isolated fixture runs per snapshot (`X/w/G8a/locker-summary.txt`) |
+| Build and test (9 of 10) | A distributed-cache key's in-flight load stays until a thread-pool continuation removes it; immediate re-reads reuse it (rethrown failure, stale null, earlier value). Reproduced on both runtimes; four tests fail intermittently, three on both, `GetsLazily` only on `BASE` so far (below). | `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:26,161-196` (reuse 171-172, removal 192-194); `src/Tests/Nop.Tests/Nop.Core.Tests/Caching/DistributedCacheManagerTests.cs:111-129,151-163,173-188,190-199` |
+| Build and test (10 of 10) | The shared Redis test subscriber delivers every message to one process-wide handler list regardless of channel, never releases handlers and cannot unsubscribe, so the two baseline synchronization tests miss channel routing; edge-case tests use a per-test transport. | `src/Tests/Nop.Tests/Nop.Services.Tests/Caching/TestSubscriber.cs:8,66-72,90-101,118-121`; `TerstRedisConnectionWrapper.cs:18-28` (BASE and HEAD) |
 | Database (1 of 7) | In both MySQL installs, bounded `varchar` columns used `utf8mb3`. Saving an emoji in a product name or searching for one returned HTTP 500. | `src/Libraries/Nop.Data/Mapping/Builders/Catalog/ProductBuilder.cs:17-27`; `src/Libraries/Nop.Data/DataProviders/MySqlDataProvider.cs:81-95`; paired provider checks |
 | Database (2 of 7) | Position sorting on PostgreSQL emitted no `ORDER BY` for the admin product grid or keyword search. Paging can skip or repeat products. | `src/Libraries/Nop.Services/Catalog/ProductExtensions.cs:62-69`; `src/Libraries/Nop.Services/Catalog/ProductService.cs:1126-1138`; paired provider checks |
 | Database (3 of 7) | During a database outage, the error-handler pipeline itself fails; both host and container checks received an empty HTTP 500 instead of the friendly error page. | `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ApplicationBuilderExtensions.cs:73-116`; paired provider and container checks |
@@ -1041,30 +1130,58 @@ Claim: these defects predate the migration and are recorded under the scope rule
 | Storefront (8 of 10) | Non-interpolated route patterns use doubled braces. Estimate-shipping and checkout-attribute URLs contain literal `%7BProductId%3Amin(0)%7D` and `%7BisEditable%7D`, respectively. Values bind from the query string; `min(0)` never applies (`ProductId=-5` returns 200). Both endpoints work on both runtimes. | `src/Presentation/Nop.Web/Infrastructure/RouteProvider.cs:76,241`; final acceptance QA, running-application part 1 (`cart-ae.json` in that part's evidence). |
 | Storefront (9 of 10) | `POST /cart` (`updatecart`) returns 404 (end of middleware pipeline) with `Accept-Encoding: identity` or `identity;q=1, *;q=0`; no header, `gzip`, `br` or `*` returns 200. `GET /cart`, login and admin grid POSTs are unaffected. Same on both runtimes; cause not isolated. | `src/Presentation/Nop.Web/Controllers/ShoppingCartController.cs:1215-1217`; `src/Presentation/Nop.Web.Framework/Controllers/FormValueRequiredAttribute.cs:52-95`; suspected compression/WebMarkupMin pipeline: `src/Presentation/Nop.Web.Framework/Infrastructure/Extensions/ApplicationBuilderExtensions.cs:224-231,547`. Remediation run: identity 404/gzip 200 with multipart and URL-encoded forms (`X/w/P3/spot.json`). Final acceptance QA, running-application part 2: URL-encoded 404 (`cart-*.json` in that part's evidence). |
 | Storefront (10 of 10) | After an offline add-to-cart failure, the handler throws a TypeError reading `AjaxCartFailure` and leaves `loadWaiting` set. After reconnecting, retries send zero POSTs until a page reload clears the guard. Identical on both runtimes. | `src/Presentation/Nop.Web/wwwroot/js/public.ajaxcart.js:131,180-181`; final acceptance QA, UI and performance part 3 (`perf-product-offline.png`, `perf-product-base-offline.png`, `perf-product-cart-readback.png` in that part's evidence). |
+| Libraries (1 of 5) | The card validator accepts non-ASCII decimal digits: any Basic Multilingual Plane decimal digit (one UTF-16 code unit) passes, so 16-digit Arabic-Indic and fullwidth numbers whose checksum over code-point offsets ends in 0 are accepted (CWE-20). Supplementary-plane digits are rejected. | `src/Presentation/Nop.Web.Framework/Validators/CreditCardPropertyValidator.cs:31-36` (per-`char` loop at 31, `char.IsDigit` at 33, offset at 36; unchanged from `BASE`); refine code review, card-validator part (independent re-implementation in that part's evidence). |
+| Libraries (2 of 5) | Assembly lookup by simple name is nondeterministic: the fallback takes the first name in an unordered map that starts with the requested one, so `Nop.Web` returned `Nop.Web.Framework` in 1 of 6 runs on 10.0.16 and 2 of 6 on 9.0.23. | `src/Libraries/Nop.Core/Infrastructure/WebAppTypeFinder.cs:23,278`; refine QA, helper part (`probe-HP-3.log`, `probe-B-2.log`, `probe-B-6.log` in that part's evidence). Flaky on both runtimes (class F, E3): no deterministic test is possible. |
+| Libraries (3 of 5) | A subscriber email over 255 characters is silently truncated to a different address with no exception: a 256-character address ending `.com` came back as 255 characters ending `.co`, still valid; a 300-character one came back as 255 ending `dddddd`. | `src/Libraries/Nop.Core/CommonHelper.cs:35-45` (truncation at 39, validation at 41); refine QA, helper part (`probe-email-HP.log`, `probe-email-B.log` in that part's evidence); identical on 9.0.23 and 10.0.16. |
+| Libraries (4 of 5) | Canonically equivalent names get different SEO slugs under the installed defaults (`ConvertNonWesternChars` false, `AllowUnicodeCharsInUrls` true): NFC `café` gives `café`, NFD gives `cafe`. With both false: `caf` and `cafe`; with conversion on, `cafe` for both. | `src/Libraries/Nop.Services/Seo/UrlRecordService.cs:1439-1455`; defaults `src/Libraries/Nop.Services/Installation/InstallRequiredData.cs:1328-1329`; refine QA, helper part (`probe-seo-HP.log`, `probe-seo-B.log` in that part's evidence); identical on both runtimes. |
+| Libraries (5 of 5) | A negative cache time makes distributed `GetAsync` throw `ArgumentOutOfRangeException`: only zero means do-not-cache, so a negative relative expiration is built. `SetAsync` stores nothing; the memory cache returns the loaded value uncached. | `src/Libraries/Nop.Core/Caching/DistributedCacheManager.cs:81,179,243`; `src/Libraries/Nop.Core/Caching/MemoryCacheManager.cs:134-135`; refine QA, cache part (probes on 10.0.16 and 9.0.23 in that part's evidence). A test of the memory-cache behaviour fails on both runtimes (class D, E3), so it is recorded without a test. |
 | Documentation (1 of 3) | All 24 plugin templates say to replace the entire project file but omit `ProjectReference`. The template alone cannot compile code that uses host types; retain or restore the appropriate host-layer reference. | `src/Plugins/*/Notes.txt:6` (BASE and HEAD); compare `src/Plugins/Nop.Plugin.Payments.Manual/Nop.Plugin.Payments.Manual.csproj:48` (reference to `Nop.Web`) and `src/Plugins/Nop.Plugin.Payments.Manual/ManualPaymentProcessor.cs:12`. |
 | Documentation (2 of 3) | `OrderByDescendingAwait` describes its source parameter as an async-enumerable sequence, but the receiver is `IEnumerable<TSource>`. | `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs:189,196` (BASE and HEAD). |
 | Documentation (3 of 3) | `GetTableIdentAsync` documents a `null` result when no sequence value is obtained, but returns `1`. | `src/Tests/Nop.Tests/SqLiteNopDataProvider.cs:213,224` (HEAD); lines 213,223 on BASE. |
 
 The paired audit found these vulnerable versions only on BASE: `Microsoft.IdentityModel.JsonWebTokens` 6.8.0, `SQLitePCLRaw.lib.e_sqlite3` 2.1.10, `System.Drawing.Common` 5.0.0, `System.Formats.Asn1` 5.0.0, `System.IdentityModel.Tokens.Jwt` 6.8.0, `System.Net.Http` 4.1.0 and 4.3.2, `System.Security.Cryptography.Pkcs` 9.0.4, and `System.Text.RegularExpressions` 4.3.0. `System.Security.Cryptography.Xml` 8.0.2 remained vulnerable in the upgrade but was no longer resolved by `Nop.Web`.
 
-Refine run: no edge-case key in the measured run failed on both `BASE` and the target or varied between runs, so that run found no pre-existing defect (E13). A later paired edge case, a new subscriber repeated in one newsletter import, failed 3 of 3 on each runtime with two subscriptions created; its test was removed rather than committed, and the defect is recorded as Admin (7 of 7).
+Refine run: the paired runs found no edge-case key that failed on both runtimes or varied between runs (class D or F, E13). A later paired edge case, a new subscriber repeated in one newsletter import, failed 3 of 3 on each runtime with two subscriptions created; its test was removed rather than committed, and the defect is recorded as Admin (7 of 7). The refine code review and refine QA recorded seven further pre-existing defects in code unchanged from `BASE`: Build and test (9 of 10) and (10 of 10) and Libraries (1 of 5) to (5 of 5). The refine QA reproduced all but the card-validator and Redis test-subscriber rows, which come from code review, on both 9.0.23 and 10.0.16. Values cited to a refine review or QA part are as that part reported them; its evidence lies outside the repository and is not re-derived here.
+
+Build and test (9 of 10), failing runs observed by the refine QA directory and cache parts (in those parts' evidence): `SholdThrowsExceptionButNotCacheIt` 1 of 20 and 3 of 25 on `BASE`, 3 of 274 on the tree before the edge-case tests, 4 of 291 and 8 of 30 on the delivered tree; `CanGet`, with `CanGetAsObject` failing after it, 1 of 25 on `BASE` and 3 of 291 and 2 of 30 on the delivered tree; `GetsLazily` 1 of 25 on `BASE` and 0 of 30 on the delivered tree. A probe reading a key straight after a null load reused the stale null in 1,946 of 2,000 iterations on 10.0.16 and 1,964 of 2,000 on 9.0.23.
 
 ### E22 Leftover references (SC3)
 
-Claim: all matches outside the report are intentional; matches inside it record old values, search patterns or the previous platform. Source: R7 `git grep --untracked -n -I` searches on the staged snapshot before and after the original report (`E/search/pre-*.txt`, `E/search/post-*.txt`, unavailable to this pass). The remediation-run re-audit repeated the same searches from the repository root on the revised working tree, using `-E` for the first two patterns below.
+Claim: every match outside the report is intentional and listed below with its file, line and justification; matches inside it record old values, search patterns or the previous platform. Source: R7 `git grep --untracked -n -I` searches on the staged snapshot before and after the original report (`E/search/pre-*.txt`, `E/search/post-*.txt`, unavailable to this pass). The remediation-run re-audit repeated the same searches from the repository root on the revised working tree, using `-E` for the first two patterns below. This pass repeated all three from the repository root on the delivered working tree, after the last edit to the project guide, `blitzy/documentation/Project Guide - f545bdc6-825e-4598-8e38-25207ec9db7b.md` (ledger row 68; "guide" below).
 
-| Search | Matches outside the report (unchanged from R7) | Justification |
+| Search | Matches outside the report, this pass | Justification |
 | --- | --- | --- |
-| Exact tokens `net9\.0\|9\.0\.9` | 0 (pre-report R7 search exited 1); post-report matches are inside the report only | — |
-| Framework and package audit `net9\|9\.0\.[0-9]+\|9\.0-alpine` over `*.csproj`, `*.props`, `*.proj`, `*.targets`, `global.json`, `Dockerfile` and `*.runtimeconfig.json` | 1: `src/Libraries/Nop.Data/Nop.Data.csproj:20`, Npgsql 9.0.3 | Kept under the third-party rule (E8) |
-| Documentation pattern `\.NET 9` | 1: `README.md:13`, product line "runs on .NET 9" | Out of scope by plan; listed in Open Items |
+| Exact tokens `net9\.0\|9\.0\.9` | 3, all in the guide (table below). The pre-report R7 search exited 1; the guide was added after R7 | Historical before-and-after version references in the tracked guide |
+| Framework and package audit `net9\|9\.0\.[0-9]+\|9\.0-alpine` over `*.csproj`, `*.props`, `*.proj`, `*.targets`, `global.json`, `Dockerfile` and `*.runtimeconfig.json` | 1: `src/Libraries/Nop.Data/Nop.Data.csproj:20`, Npgsql 9.0.3 (unchanged from R7) | Kept under the third-party rule (E8) |
+| Documentation pattern `\.NET 9` | 40: `README.md:13` (as in R7) and 39 guide lines (table below) | README product line: out of scope by plan; listed in Open Items. Guide lines: table below |
+
+| Exact-token match outside the report | Content | Justification |
+| --- | --- | --- |
+| Guide line 75 | Section 2.1 package row: seven references moved from the old patch to 10.0.16 | Historical before-and-after version reference in the tracked guide |
+| Guide line 478 | Appendix D target-framework row, before and after | Historical before-and-after version reference in the tracked guide |
+| Guide line 483 | Appendix D Microsoft and System package row, before and after | Historical before-and-after version reference in the tracked guide |
+
+| Documentation-pattern guide lines | Justification |
+| --- | --- |
+| 5, 240, 262, 288 | Migration scope and the previous runtime's support status |
+| 29, 32, 63, 78, 81, 84, 120, 126, 128, 130, 146, 147, 150, 152, 153, 170, 172, 185, 202, 227, 275, 282, 284, 430 | Results, tests and measurements compared with the baseline runtime |
+| 44, 83, 98, 186, 212, 235 | Plugins and binaries compiled for the previous runtime |
+| 210, 233, 298, 504 | Keeping stores on, or reproducing, the baseline runtime |
+| 472 | Pointer to the `README.md:13` product line |
+
+Per-section counts of this report's own matches, this pass, from this command run at the repository root:
+
+```sh
+for p in 'net9\.0|9\.0\.9' '\.NET 9'; do echo "$p"; git grep --untracked -n -I -E "$p" -- NET10_UPGRADE_REPORT.md | cut -d: -f2 | awk 'NR==FNR{if(/^## /){n++;s[n]=FNR;h[n]=substr($0,4)};next}{for(i=n;i>0;i--)if($1>=s[i]){c[i]++;t++;break}}END{for(i=1;i<=n;i++)print "  " h[i] ": " c[i]+0; print "  total: " t+0}' NET10_UPGRADE_REPORT.md -; done
+```
 
 | Audit snapshot | Exact-token lines inside the report | Documentation-pattern lines inside the report |
 | --- | --- | --- |
 | R7 audit of the original report (reported) | Evidence Appendix 41; Glossary 1 (42 total) | At a Glance 1; Scope and Approach 1; Findings by topic 4; Open Items 3; Evidence Appendix 11 (20 total) |
 | Remediation-run re-audit of the revised report | Evidence Appendix 79; Glossary 2 (81 total) | Scope and Approach 1; Findings by topic 2; Open Items 2; Evidence Appendix 11 (16 total) |
+| This pass, delivered report | At a Glance 0; Scope and Approach 0; Findings by topic 0; Open Items 0; Evidence Appendix 79; Glossary 2 (81 total) | At a Glance 0; Scope and Approach 1; Findings by topic 2; Open Items 2; Evidence Appendix 14; Glossary 0 (19 total) |
 
-SC3a: met; every match outside this report is listed with its justification, and the sets found before and after this report existed are identical. SC3b: not met (one 9.0.x package reference, Npgsql). Helper binary: target framework v10.0 (E5).
+SC3a (every match, wherever it occurs, is intentional and individually justified in the report): met. Each of the 3 exact-token matches outside this report has its own entry above, and this report's own matches are accounted for by section and count. Outside the report, the exact-token set differs from the R7 pre-report set (no match) only by these 3 guide lines, and the documentation-pattern set only by the 39 guide lines above; no code, build, container or plugin file holds an exact-token match. SC3b (no 9.0.x framework or package reference in the named file types): not met; one match, Npgsql 9.0.3 (E8). Helper binary: target framework v10.0 (E5).
 
 ### E23 Host and pipeline prerequisites
 
@@ -1084,7 +1201,7 @@ Claim: the migration-specific prerequisites apply to external environments; Kudu
 
 ### E24 Change ledger and changed-set checks
 
-Claim: the delivered snapshot changes exactly the allow-listed files, the project guide and the edge-case test files a human refine directive authorised (E3), each with a scope category and reason; the changed-set, production-code, project-reference and protected-area checks below hold. Behaviour and binary-contract verdicts are in E1 (K1, K2). Source: R7 staged-snapshot checks `git diff --cached --name-status "$BASE"` (`E/changed-set.txt`) and `git diff --cached "$BASE" -U0`; fresh closing verification of the committed tree (Delivered tree row below); refine run `git diff --name-status "$BASE" HEAD` (`Y/changed-set.txt`) and `git diff 6220929426caee28ce3b5dc841a7f395dc2e053c HEAD -- src/Tests` (`Y/refine-test.diff`).
+Claim: the delivered snapshot changes exactly the allow-listed files, the tracked project guide (added by commit `6220929426` before the refine) and the edge-case test files and test deltas a human refine directive authorised (E3), under which the report and the guide were then updated; each file has a scope category and reason; the changed-set, production-code, project-reference and protected-area checks below hold. Behaviour and binary-contract verdicts are in E1 (K1, K2). Source: R7 staged-snapshot checks `git diff --cached --name-status "$BASE"` (`E/changed-set.txt`) and `git diff --cached "$BASE" -U0`; fresh closing verification of the committed tree (Delivered tree row below); refine run `git diff --name-status "$BASE" HEAD` (`Y/changed-set.txt`) and `git diff 6220929426caee28ce3b5dc841a7f395dc2e053c HEAD -- src/Tests` (`Y/refine-test.diff`).
 
 Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build, dependency or environment configuration needed on .NET 10; (c) a dependent or test that stopped running because of (a) or (b). Human refine directive D1 (edge-case tests): test files a human review of this migration requested; they change no production code (E3).
 
@@ -1157,7 +1274,7 @@ Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build,
 | 65 | src/Tests/Nop.Tests/Nop.Tests.csproj | (b) | Microsoft.Data.Sqlite joined patch 10.0.16. |
 | 66 | src/Tests/Nop.Tests/SqLiteNopDataProvider.cs | (c) | Test-only provider stopped running because the SQLite engine shipped with the (b) package change rejects its double-quoted literals. |
 | 67 | NET10_UPGRADE_REPORT.md | Project guide | Final report and the project guide the scope rule requires (new file). |
-| 68 | blitzy/documentation/Project Guide - f545bdc6-825e-4598-8e38-25207ec9db7b.md | Project guide | Tracked project guide summarising the migration, its validation and remaining work (new file). |
+| 68 | blitzy/documentation/Project Guide - f545bdc6-825e-4598-8e38-25207ec9db7b.md | Project guide | Tracked project guide summarising the migration, its validation and remaining work; added by commit `6220929426` before the refine, then updated under human refine directive D1 (item D1.25) to record the edge-case tests and their results. |
 | 69 | src/Tests/Nop.Tests/Nop.Core.Tests/Caching/DistributedCacheManagerTests.cs | Human refine directive D1 (edge-case tests) | 32 cases: decimals, dates, Unicode, empty, nested and null values round-tripping through the distributed cache serializer. |
 | 70 | src/Tests/Nop.Tests/Nop.Core.Tests/Caching/MemoryCacheManagerTests.cs | Human refine directive D1 (edge-case tests) | 34 cases: non-positive cache times, null keys, default results, clearing, missing-key removal and prefix removal in the memory cache. |
 | 71 | src/Tests/Nop.Tests/Nop.Core.Tests/CommonHelperEmailValidatorTests.cs | Human refine directive D1 (edge-case tests) | 30 cases: boundary valid and invalid email addresses, maximum length and subscriber email trimming. |
@@ -1191,11 +1308,13 @@ Categories: (a) code using an API whose behaviour changed in .NET 10; (b) build,
 | 99 | src/Tests/Nop.Tests/Nop.Web.Tests/Public/Factories/CountryModelFactoryTests.cs | Human refine directive D1 (edge-case tests) | 8 cases: placeholder and other-state lists and state order taken from the service. |
 | 100 | src/Tests/Nop.Tests/Nop.Web.Tests/Public/Validators/CreditCardValidatorTests.cs | Human refine directive D1 (edge-case tests) | 17 cases: edge card numbers, 100-character input and culture independence in card validation. |
 
+Row 95 vector provenance: the 17 cipher-text literals of `CanDecryptAndReproduceNet9CipherText` are the `BASE` outputs of `EncryptionService.EncryptText(text, key)` for the fixed plain text and each row's key, and the 14 hash literals of `CreatePasswordHashMatchesNet9Hash` are the `BASE` outputs of `CreatePasswordHash(password, saltKey, format)`, on SDK 9.0.321 and runtime 9.0.23. The four rows with an empty or null key fall back to the fixture's settings key, `273ece6f97dd844d`, set in its one-time setup. This pass reproduced them in `git archive "$BASE"` with the 33 refine test files of `bca1773140` copied in: `dotnet test src/Tests/Nop.Tests -nodeReuse:false --filter "FullyQualifiedName~Nop.Tests.Nop.Services.Tests.Security.EncryptionServiceTests"` exited 0 with 70 of 70 passed on testhost `Microsoft.NETCore.App/9.0.23`; every cipher row decrypted and re-encrypted to its literal and every hash row re-hashed to its literal. `EncryptionService.cs` is unchanged between `BASE` and `HEAD`.
+
 | Check | Result |
 | --- | --- |
 | Changed set | Refine run: 100 files, 90 modified and 10 added (this report, the project guide and 8 test fixtures); no deletion, rename or other file; equal to the ledger above. R7: 67 files, equal to the applied manifest |
-| Files outside the plan, amendments, reverted changes | Outside the plan: the project guide (row 68) and the edge-case test files (rows 64 and 69–100), authorised by the human refine directive (E3). Amendments, reverted files: none; refine review removed one nondeterministic test method from an authorised file (E13) |
-| Added members | Production: none. Tests: `CanOrderByDescendingAwait` and, as authorised (E3), 653 edge-case test methods, 5 setup methods, 8 fixture classes, 11 public test-only types and 6 private nested helper classes, all under `src/Tests/Nop.Tests` |
+| Files outside the plan, amendments, reverted changes | Outside the plan: D1 edge-case test files and deltas (rows 64, 69–100; E3); the guide (row 68), added by `6220929426` before the refine, updated under D1. Amendments, reverted files: none; one nondeterministic test method removed in review (E13) |
+| Added members | Production: none. Tests: `CanOrderByDescendingAwait` and, as authorised (E3), 654 edge-case test methods at `bca1773140` (one later removed, E13), 5 setup methods, 8 fixture classes, 11 public test-only types and 7 private nested helper classes, all under `src/Tests/Nop.Tests` |
 | Production code (`src/Libraries`, `src/Presentation`, plugin sources) | Only the three ordering lines and their comments; no added type, member, controller action, route registration or view; no `.cshtml` file changed (K3) |
 | Project references | No `ProjectReference` line changed |
 | Protected areas | Nothing under `upgradescripts/`, migrations or `App_Data/`; no `appsettings*.json`, localization resource, `NopVersion.cs` or `plugin.json` changed; `web.config`, `src/deploy.cmd`, `Nop.Web.csproj`, `.dockerignore`, `README.md` and the three compose files unchanged (B3, K6) |
@@ -1294,7 +1413,7 @@ A failure in the localized-name lookup, such as a database error, therefore eith
 
 Why SC1 did not detect it: the 14 F1 tests (E10) run these lines on in-memory SQLite (`src/Tests/Nop.Tests/NopTestConfiguration.cs:23`), whose async methods complete synchronously ([Microsoft.Data.Sqlite async limitations](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/async)), behind an in-process cache (`src/Tests/Nop.Tests/BaseNopTest.cs:274`). Every localized-name key therefore completes synchronously, the probe's passing path. `CanOrderByDescendingAwait` uses a completed primary key only (`src/Tests/Nop.Tests/Nop.Data.Tests/EntityRepositoryTests.cs:311`). The recorded SC1 outcomes stand; before the edge-case tests, the suite never reached a suspended secondary key.
 
-**Reproducing tests (refine run).** Edge-case tests whose localized-name lookup suspends now reach this path. Five fail in all three target runs and pass in all three `BASE` runs (`Y/tests/refine-{1,2,3}.trx`; `Y/btests/base-paired-1.trx`, `base-hfix-{2,3}.trx`). Numeric arguments are display orders.
+**Reproducing tests (paired-run record).** Edge-case tests whose localized-name lookup suspends now reach this path. Five fail in all three target runs and pass in all three `BASE` runs of the E13 paired-run record (`Z/tests/target-{1,2,3}.trx`, `Z/tests/base-{1,2,3}.trx`); the historical refine run reported the same (`Y/tests/refine-{1,2,3}.trx`; `Y/btests/base-paired-1.trx`, `base-hfix-{2,3}.trx`; unverified). Numeric arguments are display orders.
 
 | Test key | Target 10.0.16 message | `BASE` 9.0.23 |
 | --- | --- | --- |
@@ -1731,28 +1850,37 @@ Decision (AAP §0.10.2): authorise the TieredPGO switch, authorise the code chan
 
 ### E33 Async helpers no longer detect a list changed during enumeration (halt)
 
-Claim: on runtime 10.0.16, the `Nop.Data` async helpers that start from an in-memory sequence convert it with the framework's `ToAsyncEnumerable`. A `List<T>` changed during enumeration is then read to its new end, where the baseline fails with `InvalidOperationException`. No allow-listed or refine-permitted change restores the check. Source: refine run; helper calls at `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs:24,43,60,85,110,127,144,165`; test at `src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensionsTests.cs:125-137`; probes `Y/probe-list9/`, `Y/probe-list/` and `Y/probe-bind/`.
+Claim: on runtime 10.0.16, the `Nop.Data` async helpers that start from an in-memory sequence convert it with the framework's `ToAsyncEnumerable`, which reads a `List<T>` without the list enumerator's version check. In the observed case, an item appended to the list during enumeration is yielded without an exception, where the baseline fails with `InvalidOperationException`. Other changes, including changes made by concurrently running code, were not tested. No allow-listed or refine-permitted change restores the check. Source: refine run; conversions in `src/Libraries/Nop.Data/Extensions/AsyncIEnumerableExtensions.cs` (table below); test at `src/Tests/Nop.Tests/Nop.Data.Tests/AsyncIEnumerableExtensionsTests.cs:125-137`; probes `Y/probe-list9/`, `Y/probe-list/` and `Y/probe-bind/`.
 
-Case and failing test: `AsyncIEnumerableExtensionsTests.SelectAwaitThrowsInvalidOperationExceptionWhenSourceListChangesDuringEnumeration` projects `{ 1, 2, 3 }` with `SelectAwait`, adds `4` to the list while projecting `1`, and expects `InvalidOperationException`. It failed in all three target runs with "Expected: <System.InvalidOperationException> But was: null" (`Y/tests/refine-{1,2,3}.trx`) and passed in all three `BASE` runs (`Y/btests/base-paired-1.trx`, `base-hfix-{2,3}.trx`).
+Case and failing test: `AsyncIEnumerableExtensionsTests.SelectAwaitThrowsInvalidOperationExceptionWhenSourceListChangesDuringEnumeration` projects `{ 1, 2, 3 }` with `SelectAwait`, adds `4` to the list while projecting `1`, and expects `InvalidOperationException`. It failed in all three target runs with "Expected: <System.InvalidOperationException> But was: null" and passed in all three `BASE` runs (the E13 paired-run record).
 
 | Check | `BASE` 9.0.23 | Target 10.0.16 |
 | --- | --- | --- |
 | `ToAsyncEnumerable` member reference in the built `Nop.Data.dll` | `System.Linq.AsyncEnumerable` in System.Linq.Async 6.0.0.0 (`Y/bind-nopdata9.log`) | `System.Linq.AsyncEnumerable` in the framework's System.Linq.AsyncEnumerable 10.0.0.0 (`Y/bind-nopdata10.log`) |
 | Probe: `await foreach` over `ToAsyncEnumerable()` of `{ 1, 2, 3 }`, adding `4` after reading `1` | `InvalidOperationException` "Collection was modified" from `List<T>.Enumerator.MoveNext` inside Ix.NET's `AsyncIListEnumerableAdapter`, after yielding `1` (SDK 9.0.321, System.Linq.Async 6.0.3; `Y/probe-list9.log`) | No exception; yields `1,2,3,4` (SDK 10.0.405; `Y/probe-list10.log`) |
 
-Root cause: the forced async LINQ move (E7, E10) rebinds every `source.ToAsyncEnumerable()` call in the helpers to the framework converter. Ix.NET reads a list through its own enumerator, whose version check rejects the change; the framework's [converted source](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Linq.AsyncEnumerable/src/System/Linq/ToAsyncEnumerable.cs#L23-L68) reads it without that check, as the probe shows.
+Root cause: the forced async LINQ move (E7, E10) rebinds every `source.ToAsyncEnumerable()` call in the helpers to the framework converter. Ix.NET reads a list through its own enumerator, whose version check rejects the change; the framework's [converted source](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Linq.AsyncEnumerable/src/System/Linq/ToAsyncEnumerable.cs#L23-L68) has a separate list path (`FromList` in the 10.0.16 assembly) that reads by index against the list's current count, without that check, as the probe shows for an append.
+
+Every `ToAsyncEnumerable` conversion in the file, 17 sites, binds to the framework converter (`Y/bind-nopdata10.log`). Only the `SelectAwait` conversion is verified by the failing test; the list-change outcome at the other sites is not tested.
 
 | Helper | Conversion line |
 | --- | --- |
-| `SelectAwait` | 24 |
+| `SelectAwait` (verified by the failing test) | 24 |
 | `FirstOrDefaultAwaitAsync` | 43 |
 | `AllAwaitAsync` | 60 |
-| `SelectManyAwait`, both overloads | 85, 110 |
+| `SelectManyAwait`, both overloads: source | 85, 110 |
+| `SelectManyAwait`, both overloads: each projected result | 82, 107 |
 | `WhereAwait` | 127 |
 | `AnyAwaitAsync` | 144 |
 | `SingleOrDefaultAwaitAsync` | 165 |
+| `ToListAsync` | 180 |
+| `OrderByDescendingAwait` | 199 |
+| `GroupByAwait`, both overloads | 220, 276 |
+| `AggregateAwaitAsync` | 238 |
+| `ToDictionaryAwaitAsync` | 259 |
+| `SumAwaitAsync` | 291 |
 
-The difference reaches callers whose callback, or code running at the same time, changes the source list during enumeration: the baseline fails fast, and the target reads the changed contents silently. This run did not trace production callers for such changes.
+The observed difference is the sequential case: a callback appends to the source list while the helper enumerates it. The baseline fails fast; the target yields the appended item without an exception. Removals, other edits and changes from code running at the same time were not tested. This run did not trace production callers for such changes.
 
 Options tried: none. The refine permits test changes only, and the plan's allow-list excludes helper changes (AAP §0.10.1); the test stays unchanged and failing (E3).
 
@@ -1797,5 +1925,6 @@ Decision (AAP §0.10.2): authorise the helper change; wait for a servicing relea
 | Characterisation test | A test added to pin existing behaviour so a difference becomes visible |
 | Edge-case test | A test of empty, single, duplicate, boundary, invalid, cultural, cancelled or concurrent input, added at a human review's request |
 | Refine run | Measurement after the edge-case tests were added, on commit `8fe5820a3d`, with evidence in directory `Y` outside the repository |
+| Paired-run record | Test runs made at commit `bca1773140`: three on 10.0.16, three on `BASE` with the same tests on 9.0.23, one of the tree before the edge-case tests; values in E13, raw output in directory `Z` outside the repository |
 | Halt | A case left unfixed because no permitted change resolves it, recorded for a user decision |
 | Copy-local plugin | A plugin that ships its own third-party package assemblies in its folder |
